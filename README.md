@@ -502,15 +502,128 @@ phyluce_align_concatenate_alignments \
     --phylip \
     --log-path log
 ```
-💡 The coalescent analyses (ASTRAL) do not use the concatenated alignment, but the gene trees of the loci of each matrix.
 
-## 6. Phylogenomic Analysis
-### 6.1 IQ-TREE2
-To infer the maximum likelihood tree, we will use IQ-TREE2. In our case, we will use the GHOST model (GTR+FO*H4) and estimate node support values using the Ultrafast Bootstrap approximation with 1,500 replicates.
-These parameters can be adjusted to suit your data by modifying the `-m` (model) and `-B` (number of replicates) options.
- ```
-iqtree2 --seqtype DNA --ninit 10 -B 1500 -s mafft-clean-nexus-internal-trimmed-gblocks-clean-50p-IQTree/mafft-clean-nexus-internal-trimmed-gblocks-clean-50p-IQTree.phylip --prefix iqtree-GHOST-50p -m GTR+FO*H4 -T 24 --rcluster 10 --mrate G,R,E
+## 6. Phylogenomic analyses
+The commands in this and the following sections use the 60 % occupancy matrix as an example (section 5.5). To analyse other matrices (e.g. 50 % or 75 %), change the input files and the prefixes of the outputs accordingly (e.g. `-60p` → `-75p`). Analysing several matrices allows assessing the robustness of the results to missing data.
+
+### 6.1 Concatenation-based analyses
+The concatenated alignments (section 5.5.3) are analysed with maximum likelihood (IQ-TREE 2) and Bayesian inference (ExaBayes).
+
+#### 6.1.1 Maximum likelihood with the GHOST model
+To infer the maximum likelihood tree, we use IQ-TREE 2 (Minh et al., 2020) with the GHOST model (Crotty et al., 2020). Deep phylogenies are prone to heterotachy, i.e. changes in the evolutionary rate of a site across lineages, and GHOST accounts for it by combining several classes of sites, each with its own set of branch lengths, under a common topology. Here we use the GTR substitution model with 4 GHOST classes (`GTR+FO*H4`), and estimate node support with 1,500 ultrafast bootstrap replicates:
 ```
+iqtree2 \
+    -s removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree.phylip \
+    --seqtype DNA \
+    -m 'GTR+FO*H4' \
+    --ninit 100 \
+    -B 1500 \
+    --bnni \
+    --prefix iqtree-GHOST-60p \
+    -T 24 \
+    --safe
+```
+- `-m 'GTR+FO*H4'`: GTR model with optimised base frequencies (`FO`) and 4 GHOST classes (`*H4`). The model must be written in quotes, because the shell would interpret the asterisk.
+- `--ninit 100`: number of initial parsimony trees for the tree search.
+- `-B 1500`: number of ultrafast bootstrap replicates.
+- `--bnni`: optimises each bootstrap tree with a nearest neighbour interchange search, which reduces the overestimation of the ultrafast bootstrap support.
+- `--safe`: uses a numerically safer likelihood calculation, recommended for large datasets.
+
+📌 The model (`-m`), the number of bootstrap replicates (`-B`) and the number of threads (`-T`) can be adjusted to the data and the available resources.
+
+☁️ IQ-TREE summarises the concatenated alignment at the beginning of the `.log` file. To see the number of sequences, sites and distinct site patterns, and the number of parsimony-informative, singleton and constant sites:
+```
+grep -E 'Alignment has|parsimony-informative' iqtree-GHOST-60p.log
+```
+To see the overall percentage of missing data (gaps and ambiguous characters) in the concatenated alignment:
+```
+grep 'TOTAL' iqtree-GHOST-60p.log
+```
+✏️ Example output:
+```
+****  TOTAL                                     23.70%  135 sequences failed composition chi2 test (p-value<5%; df=3)
+```
+The `.log` file also lists, for each sequence, its percentage of gaps and ambiguous characters. To see the sequences with more missing data, sorted from highest to lowest:
+```
+grep -E '^ *[0-9]+ +\S+ +[0-9.]+%' iqtree-GHOST-60p.log | sort -k3 -rn | head -20
+```
+✏️ Example output (sequence number, taxon, percentage of gaps and ambiguous characters, result and p-value of the composition test):
+```
+ 112  Graphis_sp_MNHN201934906                  96.47%    failed      0.08%
+ 145  Diaphana_inflata_ZSM20051110              93.96%    failed      0.03%
+ 141  Murchisonella_cf_anabathron_YK3174        89.21%    failed      0.00%
+```
+⚠️ Important: Under the GHOST model, the `.treefile` contains several trees: the first one is the final tree, and the following ones are the trees of each class. In addition, the branch lengths of each class are written in brackets, also in the consensus tree (`.contree`). Before using the trees in other programs (e.g. FigTree, concordance factors or topology tests), keep only the first tree and remove the brackets. For the maximum likelihood tree:
+```
+sed 's/\[[^]]*\]//g' iqtree-GHOST-60p.treefile | head -1 > iqtree-GHOST-60p_clean.tre
+```
+For the bootstrap consensus tree:
+```
+sed 's/\[[^]]*\]//g' iqtree-GHOST-60p.contree | head -1 > iqtree-GHOST-60p_contree_clean.tre
+```
+The original files are not modified.
+
+💡 The `.treefile` is the maximum likelihood tree, with the bootstrap support mapped onto its nodes, whereas the `.contree` is the majority-rule consensus of the bootstrap trees. Both usually have the same topology, but they can differ in poorly supported nodes. Downstream analyses should use the maximum likelihood tree (`.treefile`).
+
+💡 The number of GHOST classes can be chosen with the Bayesian information criterion (BIC), which balances the fit of the model to the data (log-likelihood) against its number of parameters: BIC = −2 lnL + k ln(n), where k is the number of parameters and n the number of sites. Adding classes always improves the likelihood, but each class also adds a full set of branch lengths, so the BIC only favours an extra class if the improvement in fit outweighs the added parameters. The model with the lowest BIC is the best fit.
+
+To save time, the models are compared on a fixed topology. Run the command below for each number of classes (e.g. `*H2` to `*H10`), changing `*H4` and the prefix:
+```
+iqtree2 \
+    -s removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree.phylip \
+    -m 'GTR+FO*H4' \
+    -te iqtree-GHOST-60p_clean.tre \
+    --prefix GHOST_H4 \
+    -T 12
+```
+- `-te`: input tree with the fixed topology, here the cleaned maximum likelihood tree obtained above (`iqtree-GHOST-60p_clean.tre`). IQ-TREE does not search for the tree, but only optimises the model parameters and branch lengths on this topology, so that all the models are compared on the same tree and much faster than with a full tree search.
+
+Then compare the BIC values of all the models:
+```
+grep 'Bayesian information criterion' GHOST_*.iqtree
+```
+#### 6.1.2 Maximum likelihood with a partitioned model
+Alternatively, the concatenated alignment can be analysed with a partitioned model, in which each locus (or group of loci) has its own substitution model. The best partitioning scheme and the model of each partition are selected with ModelFinder (Kalyaanamoorthy et al., 2017), merging loci with similar evolutionary patterns (`MFP+MERGE`).
+
+First, create the partition file in NEXUS format from the `.charsets` file written by Phyluce during the concatenation (section 5.5.3). Write the header:
+```
+echo -e '#nexus\nbegin sets;' > partitions_60p.nex
+```
+Add one line per locus, removing the quotes and the `.nexus` extension from the locus names:
+```
+grep -E '^\s*charset' removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree/*.charsets | sed -E "s/'//g; s/\.nexus//" >> partitions_60p.nex
+```
+Close the block:
+```
+echo 'end;' >> partitions_60p.nex
+```
+✏️ Example `partitions_60p.nex`:
+```
+#nexus
+begin sets;
+    charset uce-1000 = 1-512;
+    charset uce-1002 = 513-1101;
+end;
+```
+Then run IQ-TREE with the partition file:
+```
+iqtree2 \
+    -s removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree.phylip \
+    -p partitions_60p.nex \
+    -m MFP+MERGE \
+    --rcluster 10 \
+    --mrate G,R,E \
+    -B 1500 \
+    --bnni \
+    --prefix iqtree-partitioned-60p \
+    -T 24 \
+    --safe
+```
+- `-p`: partition file; all partitions share the same topology, with proportional branch lengths.
+- `-m MFP+MERGE`: selects the best model for each partition and merges partitions with similar models.
+- `--rcluster 10`: to save time, only the top 10 % of the possible merges are evaluated at each step (relaxed clustering algorithm).
+- `--mrate G,R,E`: rate heterogeneity models considered for each partition (gamma, FreeRate and equal rates).
+
 ### 6.2 Exabayes
 To infer the tree using Bayesian statistics, we will use the ExaBayes program. 
 
