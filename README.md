@@ -350,7 +350,7 @@ python3 remove_empty_sequences.py \
 ⚠️ Important: From this step on, use the folder `mafft-nexus-trimmed-gblocks-clean-noempty` as input for the long-branch filter.
 
 ### 5.5 Remove long terminal branches
-Even after cleaning, the alignments may contain atypical sequences, such as contaminants, chimeras or non-homologous sequences (e.g. paralogs). These sequences usually produce abnormally long terminal branches in the gene trees and can cause artefacts in the phylogenetic inference, such as long-branch attraction. To detect and remove them, we build a gene tree for each locus and apply the dual filtering criterion of Fedosov et al. (2024), implemented in the script `remove_long_branches.py`.
+Even after cleaning, the alignments may contain atypical sequences, such as contaminants, chimeras or non-homologous sequences (e.g. paralogs). These sequences can produce abnormally long terminal branches in the gene trees (Mai & Mirarab, 2018) and cause artefacts in the phylogenetic inference, such as long-branch attraction. To detect and remove them, we build a gene tree for each locus and apply the dual filtering criterion of Fedosov et al. (2024), implemented in the script `remove_long_branches.py`.
 
 #### 5.5.1 Taxon name mapping
 RAxML (used here to build the gene trees) works with the strict PHYLIP format, which allows taxon names of at most 10 characters. The taxon names are therefore replaced by short codes (`Taxa1`, `Taxa2`, etc.) using a mapping file, `taxa_map.txt`, with the original name in the first column and the code in the second, separated by a tab. Create it from `taxon-set.conf` (section 4.2):
@@ -365,7 +365,7 @@ Akera_bullata	Taxa3
 ```
 
 #### 5.5.2 Taxon groups
-The filter compares the branch length of each taxon with that of the same taxon in the other gene trees. Because a taxon that is the only representative of its group in a tree (e.g. its family) is expected to have a longer branch than when other members of the group are present, the comparison is made separately for these two situations. The group of each taxon is given in the file `spms_info.txt`, with two columns separated by a tab and the headers `Bigtaxon` (group) and `Taxon` (original taxon name):
+To evaluate the terminal branches, the script `remove_long_branches.py` calculates two sets of statistics: (i) the distribution of terminal branch lengths within each gene tree (per locus), and (ii) the distribution of branch lengths of each taxon across all the gene trees in which it is present (per taxon). For the per-taxon distribution, the trees are separated into two categories, because a taxon that is the only representative of its group in a tree (singleton; e.g. the only member of its family) is expected to have a longer terminal branch than when other members of its group are present (non-singleton). The group of each taxon is given in the file `spms_info.txt`, with two columns separated by a tab and the headers `Bigtaxon` (group) and `Taxon` (original taxon name):
 
 ✏️ Example `spms_info.txt`:
 ```
@@ -407,8 +407,8 @@ python3 rename_taxa.py \
 
 #### 5.5.4 Long-branch filter
 A terminal branch is removed from a locus when its length exceeds both:
-- **Per-locus criterion:** the mean + 2.7 standard deviations of all the terminal branches of that gene tree.
-- **Per-taxon criterion:** the mean + 2.7 standard deviations of the branches of that taxon across all gene trees, calculated separately for the trees in which the taxon is the only member of its group (singleton) and those in which other members of its group are present (non-singleton).
+- **Per-locus criterion:** the mean + 2.7 standard deviations of the per-locus distribution (i), i.e. of all the terminal branches of that gene tree.
+- **Per-taxon criterion:** the mean + 2.7 standard deviations of the per-taxon distribution (ii) of that taxon, in the category (singleton or non-singleton) that corresponds to it in that gene tree.
 
 The threshold of 2.7 standard deviations follows Fedosov et al. (2024). It can be changed in the **FILTERING PARAMETERS** section of the script (higher values remove fewer branches).
 ```
