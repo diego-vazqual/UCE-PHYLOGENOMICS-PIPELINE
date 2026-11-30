@@ -323,33 +323,31 @@ Three commonly used configurations, from most to least stringent, are shown belo
 **Configuration 3** (`--b1 0.5 --b2 0.5 --b3 10 --b4 4`): least stringent (keeps the most positions, but also more poorly aligned regions).
 
 ### 5.3 Alignment cleaning
-Once the UCE loci have been aligned and the multiple alignments masked, each file contains both the taxon name and the locus name. For downstream analyses, it is necessary to remove the locus name from the files so that they include only the taxon name.
-
-To remove the locus name, use the following command:
+After alignment and trimming, the name of each sequence includes both the locus and the taxon name (e.g. `'uce-1000_Acteon_sp'`). As each alignment corresponds to a single locus, the locus name is removed so that each sequence is identified only by its taxon name (e.g. `Acteon_sp`). This is required to concatenate the loci and to compare taxa across alignments in the following steps:
 ```
 phyluce_align_remove_locus_name_from_files \
-    --alignments mafft-nexus-internal-no-trimmed-gblocks \
-    --output mafft-nexus-internal-no-trimmed-gblocks-clean \
+    --alignments mafft-nexus-trimmed-gblocks \
+    --output mafft-nexus-trimmed-gblocks-clean \
     --cores 24 \
     --log-path log
 ```
+📌 Adjust `--cores` to the available resources.
 
 ### 5.4 Remove empty sequences
 After Gblocks, some alignments may contain sequences made only of gaps or missing data (`-`, `?`, `N`). This happens when a taxon only had sequence in the columns removed by Gblocks. These empty sequences cause two problems:
 
-• RAxML refuses to build a gene tree from an alignment that contains them (`ERROR: Sequence ... consists entirely of undetermined values`). As a result, those loci have no gene tree for the long-branch filter (section 5.5) or for ASTRAL (section 7.3), and pass the long-branch filter without being checked.
+- RAxML refuses to build a gene tree from an alignment that contains them (`ERROR: Sequence ... consists entirely of undetermined values`). As a result, those loci have no gene tree for the long-branch filter (section 5.5) or for the coalescent analyses (ASTRAL), and pass the long-branch filter without being checked.
+- Phyluce counts them as present taxa when building the occupancy matrices (see Final data matrices), so the occupancy of those loci is overestimated.
 
-• Phyluce counts them as present taxa when building the occupancy matrices (section 5.7), so the occupancy of those loci is overestimated.
-
-To remove them, we use the script `remove_empty_sequences.py`, which takes as input the folder with the cleaned alignments in nexus format and writes the alignments without empty sequences, with the same file names, to a new folder:
+To remove them, we use the script `remove_empty_sequences.py`, which takes as input the folder with the cleaned alignments in NEXUS format and writes the alignments without empty sequences, with the same file names, to a new folder:
 ```
 python3 remove_empty_sequences.py \
-    mafft-nexus-internal-no-trimmed-gblocks-clean \
-    mafft-nexus-internal-no-trimmed-gblocks-clean-noempty
+    mafft-nexus-trimmed-gblocks-clean \
+    mafft-nexus-trimmed-gblocks-clean-noempty
 ```
 ☁️ The script reports how many alignments contained empty sequences and how many sequences were removed, and saves the details (locus, number of taxa before and after, and removed taxa) in `empty_sequences_removed.tsv`.
 
-⚠️ Important: From this step on, use the folder `mafft-nexus-internal-no-trimmed-gblocks-clean-noempty` as input for the long-branch filter.
+⚠️ Important: From this step on, use the folder `mafft-nexus-trimmed-gblocks-clean-noempty` as input for the long-branch filter.
 
 ### 5.5 Remove long terminal branches
 Even after the initial cleaning steps, alignments may still contain atypical sequences, which could represent chimeras, contaminants, or non-homologous alignments. These sequences can introduce artifacts in subsequent phylogenetic inference, particularly by generating abnormally long terminal branches, which may lead to the phenomenon known as long branch attraction (LBA). This occurs when highly divergent sequences are incorrectly grouped due to elevated substitution rates or high sequence dissimilarity.
