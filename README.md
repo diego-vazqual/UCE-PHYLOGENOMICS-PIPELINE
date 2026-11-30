@@ -350,135 +350,118 @@ python3 remove_empty_sequences.py \
 ⚠️ Important: From this step on, use the folder `mafft-nexus-trimmed-gblocks-clean-noempty` as input for the long-branch filter.
 
 ### 5.5 Remove long terminal branches
-Even after the initial cleaning steps, alignments may still contain atypical sequences, which could represent chimeras, contaminants, or non-homologous alignments. These sequences can introduce artifacts in subsequent phylogenetic inference, particularly by generating abnormally long terminal branches, which may lead to the phenomenon known as long branch attraction (LBA). This occurs when highly divergent sequences are incorrectly grouped due to elevated substitution rates or high sequence dissimilarity.
+Even after cleaning, the alignments may contain atypical sequences, such as contaminants, chimeras or non-homologous sequences (e.g. paralogs). These sequences usually produce abnormally long terminal branches in the gene trees and can cause artefacts in the phylogenetic inference, such as long-branch attraction. To detect and remove them, we build a gene tree for each locus and apply the dual filtering criterion of Fedosov et al. (2024), implemented in the script `remove_long_branches.py`.
 
-To mitigate this issue, we identified and removed abnormally long terminal branches using the following steps.
-
-To identify and remove abnormally long terminal branches, we first build gene trees from each alignment. For this step, alignments must be in  `.phylip` format.
-
-⚠️ Important: The PHYLIP format requires taxon names to be no longer than 10 characters. If names exceed this limit, programs may throw read errors, truncate names, or produce incorrect results.
-
-✏️To avoid these issues, taxon names must be renamed using a mapping file `taxa_map.txt` like the example below:
+#### 5.5.1 Taxon name mapping
+RAxML (used here to build the gene trees) works with the strict PHYLIP format, which allows taxon names of at most 10 characters. The taxon names are therefore replaced by short codes (`Taxa1`, `Taxa2`, etc.) using a mapping file, `taxa_map.txt`, with the original name in the first column and the code in the second, separated by a tab. Create it from `taxon-set.conf` (section 4.2):
 ```
-Acteon_sp    Taxa1
-Acteon_tornatilis    Taxa2
-Akera_bullata    Taxa3
-Ammonicera_sp    Taxa4
+awk 'NR>1 && NF {n++; print $1"\tTaxa"n}' taxon-set.conf > taxa_map.txt
 ```
-In this file `taxa_map.txt`, the first column contains the original taxon names (as they appear in the alignments), and the second column, separated by a tab, contains the new shortened names. In this example, we use generic identifiers like Taxa1, Taxa2, etc.
-
-The script `alignment_phylip_format.py` renames taxon names and converts alignments from nexus format to phylip format. 
-This script takes as input the folder containing the alignments in nexus format (`mafft-nexus-internal-no-trimmed-gblocks-clean-noempty`) and the mapping file with the original and new taxon names (`taxa_map.txt`). The output is saved in a directory called `mafft-phylip-nexus-internal-no-trimmed-gblocks-clean`.
-
-An example of running the script would be:
+✏️ Example `taxa_map.txt`:
 ```
-python3 alignment_phylip_format.py
+Acteon_sp	Taxa1
+Acteon_tornatilis	Taxa2
+Akera_bullata	Taxa3
 ```
 
-Once the alignments have been converted to phylip format, we use the script `single_gene_trees.sh` to reconstruct the individual gene trees. This is done using RAxML under the GTRGAMMA model with 100 bootstrap replicates.
-The script takes as input the alignments in phylip format `mafft-phylip-nexus-internal-no-trimmed-gblocks-clean` and generates the output files in a directory named `gene_trees`.
-
-An example of running the script would be:
-```
-bash single_gene_trees.sh
-```
-
-Once the script has finished, we organize the files generated inside the `gene_trees` directory using the following commands:
-```
-cd gene_trees
-```
-```
-mkdir RAxML_bestTree
-mv RAxML_bestTree.uce* RAxML_bestTree
-```
-```
-mkdir RAxML_bipartitions
-mv RAxML_bipartitions.uce* RAxML_bipartitions
-```
-```
-mkdir RAxML_bipartitionsBranchLabels
-mv RAxML_bipartitionsBranchLabels.uce* RAxML_bipartitionsBranchLabels
-```
-```
-mkdir RAxML_bootstrap
-mv RAxML_bootstrap.uce* RAxML_bootstrap
-```
-```
-mkdir RAxML_info
-mv RAxML_info.uce* RAxML_info
-```
-
-Once everything is organized, we will rename the tips of the individual gene trees using their original names, but only those located in the `genes_tree/RAxML_bipartitions` directory, as these are the ones that will be used for long branch filtering. To do this, we run the `rename_taxa.py` script, which takes as input the gene trees for each locus from the `genes_tree/RAxML_bipartitions` folder and a mapping file called `taxa_map.txt`.
-
-An example of how to run the script from the `work_directory/` is:
-```
-python3 rename_taxa.py
-```
-To detect and remove abnormally long terminal branches, we use the `remove_long_branches.py` script, which applies a dual filtering approach:
-
-• Branch length distribution per locus: branch lengths are analyzed within each individual gene tree.
-
-• Branch length distribution per taxon: branch lengths are analyzed across all gene trees where the taxon is present.
-
-Each taxon is first assigned to a group (e.g., at the family level) using a predefined file `spms_info.txt`. Based on this classification, taxa are labeled in each tree as singletons (the only representative of their group in that tree) or non-singletons (present along with at least one other member of the same group).
-
-Branch length distributions are calculated separately for both categories. A terminal branch is removed if its length exceeds the mean + 2.7 standard deviations of both distributions: at the locus level and the taxon level.
-
-The threshold value used here is 2.7 (Fedosov et al., 2024), but it can be adjusted depending on the nature of the data and the desired level of stringency (higher values are more stringent; lower values are less so). If you wish to adjust these thresholds, you must modify the corresponding values in the **FILTERING PARAMETERS** section of the `remove_long_branches.py` script.
+#### 5.5.2 Taxon groups
+The filter compares the branch length of each taxon with that of the same taxon in the other gene trees. Because a taxon that is the only representative of its group in a tree (e.g. its family) is expected to have a longer branch than when other members of the group are present, the comparison is made separately for these two situations. The group of each taxon is given in the file `spms_info.txt`, with two columns separated by a tab and the headers `Bigtaxon` (group) and `Taxon` (original taxon name):
 
 ✏️ Example `spms_info.txt`:
 ```
-Bigtaxon    Taxon
-Acteonidae    Acteon_sp    
-Acteonidae    Acteon_tornatilis
-Aplysiida    Akera_bullata
-Ammonicera    Ammonicera_sp 
+Bigtaxon	Taxon
+Acteonidae	Acteon_sp
+Acteonidae	Acteon_tornatilis
+Aplysiida	Akera_bullata
 ```
-In the `spms_info.txt` file, the first column contains the assigned taxonomic group, headed by `Bigtaxon`, and the second column, headed by `Taxon` and separated by a tab, includes the original names of the taxa or terminals. For the script to run correctly, this file must follow that structure.
-
-The script takes as input the individual gene trees from the `genes_tree/RAxML_bipartitions` directory and the alignments in nexus format (`mafft-nexus-internal-no-trimmed-gblocks-clean-noempty`). As output, it generates the filtered individual gene trees in the `clean_genes_trees` directory and **directly modifies the original alignments**.
-
-⚠️ Important: If you wish to preserve the original alignments before filtering atypical sequences, make a copy, as the script directly overwrites the original files.
-
-☁️ Additionally, it generates detailed statistics, including: how many terminals were removed per taxon (`summary_report.txt`), in which loci those removals occurred (`long_branch_discards.tsv`), and how many terminals remained per alignment in each locus (`filtered_nexus_log.tsv`).
-
-An example of how to run the script from the `work_directory/` is:
+⚠️ Important: The taxon names in `spms_info.txt` must exactly match those in the alignments. Check that both files contain the same names (the command must not print anything):
 ```
-python3 remove_long_branches.py
+comm -3 <(cut -f1 taxa_map.txt | sort) <(tail -n +2 spms_info.txt | cut -f2 | sort)
 ```
 
-☁️ To determine how many loci have been removed per taxon, we can recalculate the statistics from steps `4.2.1` and `4.2.2` and compare how many UCE loci have been recovered.
- 
- First we convert the alignments to fasta format:
-  ```
+#### 5.5.3 Gene trees
+Convert the alignments to PHYLIP format, replacing the taxon names by the codes of `taxa_map.txt`, with the script `alignment_phylip_format.py`:
+```
+python3 alignment_phylip_format.py \
+    --alignments mafft-nexus-trimmed-gblocks-clean-noempty \
+    --output mafft-phylip-trimmed-gblocks-clean-noempty \
+    --taxa-map taxa_map.txt
+```
+Build one gene tree per locus with RAxML (GTRGAMMA model, best maximum likelihood tree and 100 rapid bootstrap replicates) using the script `single_gene_trees.sh`, which runs several loci in parallel with GNU parallel and sorts the RAxML output files into one subfolder per file type:
+```
+bash single_gene_trees.sh \
+    --alignments mafft-phylip-trimmed-gblocks-clean-noempty \
+    --output gene_trees \
+    --cores 24 \
+    --threads-per-job 6
+```
+📌 `--cores` is the total number of threads and `--threads-per-job` the number of threads of each RAxML run; the number of loci analysed at the same time is `--cores` / `--threads-per-job`.
+
+Restore the original taxon names in the gene trees used by the filter (`RAxML_bipartitions`) with the script `rename_taxa.py`:
+```
+python3 rename_taxa.py \
+    --trees gene_trees/RAxML_bipartitions \
+    --prefix RAxML_bipartitions. \
+    --taxa-map taxa_map.txt
+```
+
+#### 5.5.4 Long-branch filter
+A terminal branch is removed from a locus when its length exceeds both:
+- **Per-locus criterion:** the mean + 2.7 standard deviations of all the terminal branches of that gene tree.
+- **Per-taxon criterion:** the mean + 2.7 standard deviations of the branches of that taxon across all gene trees, calculated separately for the trees in which the taxon is the only member of its group (singleton) and those in which other members of its group are present (non-singleton).
+
+The threshold of 2.7 standard deviations follows Fedosov et al. (2024). It can be changed in the **FILTERING PARAMETERS** section of the script (higher values remove fewer branches).
+```
+python3 remove_long_branches.py \
+    --gene-trees gene_trees/RAxML_bipartitions \
+    --alignments mafft-nexus-trimmed-gblocks-clean-noempty \
+    --output removeLB-mafft-nexus-trimmed-gblocks-clean-noempty \
+    --taxon-groups spms_info.txt
+```
+The script writes the filtered alignments, with the same file names, to the output folder, and the pruned gene trees to `clean_gene_trees/`. The original alignments are not modified.
+
+⚠️ Important: The script stops without writing anything if a taxon of the gene trees is missing from `spms_info.txt`, or if the alignments seem to have been already filtered.
+
+☁️ The script also writes:
+- `long_branch_discards.tsv`: taxa removed from each locus, and whether they were singletons (S) or not (M).
+- `filtered_nexus_log.tsv`: number of taxa per alignment before and after the filter.
+- `taxon_stats.tsv`: mean and standard deviation of the branch lengths of each taxon (singleton and non-singleton).
+- `summary_report.txt`: number of loci with removed taxa, number of removed terminals per taxon, and taxa with too few trees (< 5) to compute a reliable per-taxon threshold.
+
+#### 5.5.5 Statistics per taxon after the filter
+☁️ To check how many loci each taxon has after the filter, repeat the statistics of section 4.2.1 on the filtered alignments. First, convert them to FASTA format:
+```
 phyluce_align_convert_one_align_to_another \
---alignments mafft-nexus-internal-trimmed-gblocks-clean \
---output mafft-fastas-internal-trimmed-gblocks-clean \
---input-format nexus \
---output-format fasta \
---cores 24 \
---log-path log
-
+    --alignments removeLB-mafft-nexus-trimmed-gblocks-clean-noempty \
+    --output removeLB-mafft-fasta-trimmed-gblocks-clean-noempty \
+    --input-format nexus \
+    --output-format fasta \
+    --cores 24 \
+    --log-path log
 ```
-Next, we will tag each file with the name of the corresponding UCE using the `add_tag.sh` script.
- ```
-bash add_tag.sh
+Add the locus name to the sequence headers with the script `add_tag.sh` (e.g. `>Acteon_sp` becomes `>uce-1000_Acteon_sp`), as required to split the sequences by taxon:
 ```
-Once all the UCEs are labeled, we need to concatenate all the files into a single monolithic file, similar to the process done previously.
+bash add_tag.sh --alignments removeLB-mafft-fasta-trimmed-gblocks-clean-noempty
 ```
-cd mafft-fastas-internal-trimmed-gblocks-clean
-cat * >>  all-fastas-clean
- ```
- ```
+Join all the loci in a single file:
+```
+cat removeLB-mafft-fasta-trimmed-gblocks-clean-noempty/*.fasta > all-fastas-removeLB.fasta
+```
+Split it by taxon:
+```
 phyluce_assembly_explode_get_fastas_file \
---input all-fastas-clean \
---output exploded-fastas-clean \
---by-taxon
+    --input all-fastas-removeLB.fasta \
+    --output exploded-fastas-removeLB \
+    --by-taxon
 ```
+Create the header of the statistics file:
 ```
-echo "Sample ID,UCE loci,total bp,mean length,95 CI length,min length,max length, median legnth, contigs >1kb" > fasta_lengths_clean.csv
-for i in exploded-fastas-clean/*.fasta; do  
-    phyluce_assembly_get_fasta_lengths --input "$i" --csv >> fasta_lengths_clean.csv  
+echo "Sample,UCE loci,total bp,mean length,95 CI length,min length,max length,median length,contigs >1kb" > exploded_fastas_removeLB.csv
+```
+And calculate the statistics for each taxon:
+```
+for i in exploded-fastas-removeLB/*.fasta; do
+    phyluce_assembly_get_fasta_lengths --input "$i" --csv >> exploded_fastas_removeLB.csv
 done
 ```
 
