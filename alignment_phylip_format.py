@@ -1,62 +1,83 @@
+#!/usr/bin/env python3
+# ============================================================
+# alignment_phylip_format.py
+#
+# Convert NEXUS alignments to PHYLIP format, replacing each taxon
+# name by a short code (e.g. Taxa1, Taxa2...) from a mapping file,
+# so that names are compatible with the strict PHYLIP format
+# (max. 10 characters).
+#
+# Usage (from the working directory):
+#   python3 alignment_phylip_format.py \
+#       --alignments mafft-nexus-trimmed-gblocks-clean-noempty \
+#       --output mafft-phylip-trimmed-gblocks-clean-noempty \
+#       --taxa-map taxa_map.txt
+#
+# Arguments:
+#   --alignments  folder with the alignments in NEXUS format (.nexus)
+#   --output      folder for the PHYLIP alignments (.phylip, same names)
+#   --taxa-map    two whitespace-separated columns: original taxon name
+#                 and short code (e.g. Acteon_sp  Taxa1)
+#
+# If a taxon of the alignments is missing from the mapping file, or a
+# code is longer than 10 characters, the script stops without writing
+# anything and lists the problems.
+#
+# Requirements: Biopython
+# ============================================================
+
 import os
+import sys
+import argparse
 from Bio.Nexus import Nexus
 
-# Paths
-input_dir = "mafft-nexus-internal-no-trimmed-gblocks-clean"
-output_dir_phylip = "mafft-phylip-nexus-internal-no-trimmed-gblocks-clean"
-mapping_file = "taxa_map.txt"
-log_file = "rename_log.txt"
-
-# Create output directory if it doesn't exist
-os.makedirs(output_dir_phylip, exist_ok=True)
+parser = argparse.ArgumentParser(
+    description="Convert NEXUS alignments to PHYLIP, renaming taxa with short codes.")
+parser.add_argument("--alignments", required=True, help="Folder with the NEXUS alignments (.nexus)")
+parser.add_argument("--output", required=True, help="Folder for the PHYLIP alignments")
+parser.add_argument("--taxa-map", required=True,
+                    help="Mapping file: original taxon name <whitespace> short code (max. 10 characters)")
+args = parser.parse_args()
 
 # Read the mapping file
-species_to_taxa = {}
-with open(mapping_file, 'r') as f:
+name_to_code = {}
+with open(args.taxa_map) as f:
     for line in f:
-        parts = line.strip().split()
+        parts = line.split()
         if len(parts) == 2:
-            species, taxa = parts
-            species_to_taxa[species.replace("-", "_")] = taxa
+            name_to_code[parts[0].replace("-", "_")] = parts[1]
 
-# Initialize error log
-errors = []
+too_long = [c for c in name_to_code.values() if len(c) > 10]
+if too_long:
+    sys.exit(f"ERROR: codes longer than 10 characters in {args.taxa_map}: {', '.join(too_long[:10])}")
 
-# Process NEXUS files
-for filename in os.listdir(input_dir):
-    if filename.endswith(".nexus"):
-        input_path = os.path.join(input_dir, filename)
-        output_path_phylip = os.path.join(output_dir_phylip, filename.replace(".nexus", ".phylip"))
+nexus_files = sorted(f for f in os.listdir(args.alignments) if f.endswith(".nexus"))
+if not nexus_files:
+    sys.exit(f"ERROR: no .nexus files found in {args.alignments}")
 
-        nexus = Nexus.Nexus()
-        nexus.read(input_path)
+# Read all alignments and check the names before writing anything
+alignments = {}
+missing = set()
+for fn in nexus_files:
+    nx = Nexus.Nexus()
+    nx.read(os.path.join(args.alignments, fn))
+    alignments[fn] = nx
+    missing.update(t for t in nx.matrix if t.replace("-", "_") not in name_to_code)
 
-        new_matrix = {}
-        for taxon, sequence in nexus.matrix.items():
-            taxon_clean = taxon.replace("-", "_")
-            new_name = species_to_taxa.get(taxon_clean)
-            if new_name:
-                new_matrix[new_name] = sequence
-            else:
-                errors.append(f"{filename}: '{taxon}' not found in the mapping file")
-                new_matrix[taxon] = sequence  # Use original name if not found in mapping
+if missing:
+    print(f"ERROR: {len(missing)} taxa of the alignments are not in {args.taxa_map}:")
+    for t in sorted(missing):
+        print(f"   {t}")
+    sys.exit("No files have been written. Add these taxa to the mapping file.")
 
-        # Write PHYLIP file
-        with open(output_path_phylip, "w") as out_f:
-            ntax = len(new_matrix)
-            nchar = len(next(iter(new_matrix.values())))
-            out_f.write(f"{ntax} {nchar}\n")
-            for taxon, seq in new_matrix.items():
-                short_name = taxon[:10]  # Strict PHYLIP allows max. 10 characters for taxon name
-                out_f.write(f"{short_name:<10} {seq}\n")
+os.makedirs(args.output, exist_ok=True)
+for fn, nx in alignments.items():
+    out_path = os.path.join(args.output, fn.replace(".nexus", ".phylip"))
+    with open(out_path, "w") as out:
+        nchar = len(next(iter(nx.matrix.values())))
+        out.write(f"{len(nx.matrix)} {nchar}\n")
+        for taxon, seq in nx.matrix.items():
+            code = name_to_code[taxon.replace("-", "_")]
+            out.write(f"{code:<10} {seq}\n")
 
-        print(f"Processed: {filename}")
-
-# Write error log
-if errors:
-    with open(log_file, 'w') as log:
-        for err in errors:
-            log.write(err + "\n")
-    print(f"\nFound {len(errors)} errors. See '{log_file}' for details.")
-else:
-    print("\nAll files were processed without errors.")
+print(f"Converted {len(alignments)} alignments to PHYLIP in {args.output}")
