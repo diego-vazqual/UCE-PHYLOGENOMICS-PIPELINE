@@ -521,13 +521,15 @@ iqtree2 \
     --bnni \
     --prefix iqtree-GHOST-60p \
     -T 24 \
-    --safe
+    --safe \
+    --wbtl
 ```
 - `-m 'GTR+FO*H4'`: GTR model with optimised base frequencies (`FO`) and 4 GHOST classes (`*H4`). The model must be written in quotes, because the shell would interpret the asterisk.
 - `--ninit 100`: number of initial parsimony trees for the tree search.
 - `-B 1500`: number of ultrafast bootstrap replicates.
 - `--bnni`: optimises each bootstrap tree with a nearest neighbour interchange search, which reduces the overestimation of the ultrafast bootstrap support.
 - `--safe`: uses a numerically safer likelihood calculation, recommended for large datasets.
+- `--wbtl`: writes all the bootstrap trees (with branch lengths) to a .ufboot file, e.g. to identify rogue taxa.
 
 📌 The model (`-m`), the number of bootstrap replicates (`-B`) and the number of threads (`-T`) can be adjusted to the data and the available resources.
 
@@ -567,16 +569,21 @@ The original files are not modified.
 
 💡 The number of GHOST classes can be chosen with the Bayesian information criterion (BIC), which balances the fit of the model to the data (log-likelihood) against its number of parameters: BIC = −2 lnL + k ln(n), where k is the number of parameters and n the number of sites. Adding classes always improves the likelihood, but each class also adds a full set of branch lengths, so the BIC only favours an extra class if the improvement in fit outweighs the added parameters. The model with the lowest BIC is the best fit.
 
-To save time, the models are compared on a fixed topology. Run the command below for each number of classes (e.g. `*H2` to `*H10`), changing `*H4` and the prefix:
+To save time, the models are compared on a fixed topology. The loop below runs, one after another, the GHOST models with 2 to 8 classes and a model without heterotachy as a reference (`GTR+FO+G4`, with a gamma distribution of rates across sites); add or remove models as needed:
 ```
-iqtree2 \
-    -s removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree.phylip \
-    -m 'GTR+FO*H4' \
-    -te iqtree-GHOST-60p_clean.tre \
-    --prefix GHOST_H4 \
-    -T 12
+for model in 'GTR+FO*H2' 'GTR+FO*H3' 'GTR+FO*H4' 'GTR+FO*H5' 'GTR+FO*H6' 'GTR+FO*H7' 'GTR+FO*H8' 'GTR+FO+G4'; do
+    tag=$(echo "$model" | tr -d '+*')
+    iqtree2 \
+        -s removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree.phylip \
+        -m "$model" \
+        -te iqtree-GHOST-60p_clean.tre \
+        --prefix GHOST_${tag} \
+        -T 24 \
+        --safe
+done
 ```
 - `-te`: input tree with the fixed topology, here the cleaned maximum likelihood tree obtained above (`iqtree-GHOST-60p_clean.tre`). IQ-TREE does not search for the tree, but only optimises the model parameters and branch lengths on this topology, so that all the models are compared on the same tree and much faster than with a full tree search.
+- `tag`: removes the `+` and `*` from the model name to build the prefix of each analysis (e.g. `GHOST_GTRFOH4`).
 
 Then compare the BIC values of all the models:
 ```
@@ -591,7 +598,7 @@ echo -e '#nexus\nbegin sets;' > partitions_60p.nex
 ```
 Add one line per locus, removing the quotes and the `.nexus` extension from the locus names:
 ```
-grep -E '^\s*charset' removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree/*.charsets | sed -E "s/'//g; s/\.nexus//" >> partitions_60p.nex
+grep -E '^\s*charset' *.charsets | sed -E "s/'//g; s/\.nexus//" >> partitions_60p.nex
 ```
 Close the block:
 ```
@@ -601,8 +608,8 @@ echo 'end;' >> partitions_60p.nex
 ```
 #nexus
 begin sets;
-    charset uce-1000 = 1-512;
-    charset uce-1002 = 513-1101;
+charset uce-1013 = 1-252;
+charset uce-1015 = 253-841;
 end;
 ```
 Then run IQ-TREE with the partition file:
@@ -613,11 +620,13 @@ iqtree2 \
     -m MFP+MERGE \
     --rcluster 10 \
     --mrate G,R,E \
+    --ninit 100 \
     -B 1500 \
     --bnni \
     --prefix iqtree-partitioned-60p \
     -T 24 \
-    --safe
+    --safe \
+    --wbtl
 ```
 - `-p`: partition file; all partitions share the same topology, with proportional branch lengths.
 - `-m MFP+MERGE`: selects the best model for each partition and merges partitions with similar models.
