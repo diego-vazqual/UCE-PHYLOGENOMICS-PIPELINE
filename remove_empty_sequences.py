@@ -10,20 +10,16 @@
 # with such sequences, and phyluce counts them as present when
 # building the occupancy matrices.
 #
-# Usage:
-#   python3 remove_empty_sequences.py <input_dir> <output_dir>
+# Usage (from the working directory):
+#   python3 remove_empty_sequences.py \
+#       --alignments mafft-nexus-trimmed-gblocks-clean \
+#       --output mafft-nexus-trimmed-gblocks-clean-noempty
 #
 # Arguments:
-#   input_dir    Directory with the alignments in NEXUS format
-#                (.nexus), e.g. the output of
-#                phyluce_align_remove_locus_name_from_files
-#   output_dir   Directory where the cleaned alignments will be
-#                saved (same file names). Created if needed.
-#
-# Example:
-#   python3 remove_empty_sequences.py \
-#       mafft-nexus-trimmed-gblocks-clean \
-#       mafft-nexus-trimmed-gblocks-clean-noempty
+#   --alignments  folder with the alignments in NEXUS format (.nexus),
+#                 e.g. the output of phyluce_align_remove_locus_name_from_files
+#   --output      folder where the cleaned alignments will be saved
+#                 (same file names). Created if needed.
 #
 # Output (in the working directory):
 #   empty_sequences_removed.tsv   loci and taxa removed
@@ -32,16 +28,17 @@
 # ============================================================
  
 import os
-import sys
+import argparse
 from Bio.Nexus import Nexus
- 
-if len(sys.argv) != 3:
-    raise SystemExit(
-        "Usage: python3 remove_empty_sequences.py <input_dir> <output_dir>"
-    )
- 
-INPUT_DIR = sys.argv[1]
-OUTPUT_DIR = sys.argv[2]
+
+parser = argparse.ArgumentParser(
+    description="Remove sequences made only of gaps or missing data from NEXUS alignments.")
+parser.add_argument("--alignments", required=True, help="Folder with the NEXUS alignments (.nexus)")
+parser.add_argument("--output", required=True, help="Folder for the cleaned alignments (same file names)")
+args = parser.parse_args()
+
+INPUT_DIR = args.alignments
+OUTPUT_DIR = args.output
 LOG = "empty_sequences_removed.tsv"
  
 EMPTY_CHARS = set("-?N")
