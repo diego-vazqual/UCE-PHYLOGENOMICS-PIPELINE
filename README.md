@@ -711,7 +711,7 @@ The consensus tree is written in Newick (`ExaBayes_ConsensusExtendedMajorityRule
 The species tree is also estimated with summary coalescent methods, which combine the gene trees of the individual loci and account for gene tree discordance caused by incomplete lineage sorting.
 
 #### 6.2.1 Gene trees
-One gene tree is inferred for each locus of the largest matrix (e.g. the 50 % occupancy matrix), from the alignments filtered for long branches (section 5.4). The loci of the matrices with higher occupancy (e.g. 60 % and 75 %) are a subset of those of the 50 % matrix, so their gene trees do not need to be inferred again.
+One unrooted gene tree is inferred for each locus of the largest matrix (e.g. the 50 % occupancy matrix), from the alignments filtered for long branches (section 5.4). The loci of the matrices with higher occupancy (e.g. 60 % and 75 %) are a subset of those of the 50 % matrix, so their gene trees do not need to be inferred again.
 
 Convert the alignments of the matrix to PHYLIP format with the taxon codes of `taxa_map.txt` (section 5.4.1):
 ```
@@ -720,25 +720,33 @@ python3 alignment_phylip_format.py \
     --output removeLB-mafft-phylip-trimmed-gblocks-clean-noempty-50p \
     --taxa-map taxa_map.txt
 ```
-Infer the gene trees with RAxML using the script `single_gene_trees.sh` (section 5.4.3), with the parameters of Chen et al. (2025): GTRGAMMA model, best maximum likelihood tree and 100 rapid bootstrap replicates (`-f a -m GTRGAMMA -k -x 271828 -N 100 -p 31415`):
+Infer the gene trees with RAxML (Stamatakis, 2014) using the script `coalescents_gene_trees.sh`, which runs several loci in parallel and sorts the RAxML output files into one subfolder per file type (as in section 5.4.3):
 ```
-bash single_gene_trees.sh \
+bash coalescents_gene_trees.sh \
     --alignments removeLB-mafft-phylip-trimmed-gblocks-clean-noempty-50p \
-    --output gene_trees_50p \
+    --output coalescents_gene_trees_50p \
     --cores 24 \
-    --threads-per-job 2
+    --threads-per-job 6
 ```
-Restore the original taxon names in the best trees, used by ASTRAL:
+The script runs RAxML with the following options (`-f a -m GTRGAMMA -k -x 271828 -N 100 -p 31415`):
+- `-f a`: rapid bootstrap analysis and search for the best-scoring maximum likelihood tree in a single run.
+- `-m GTRGAMMA`: GTR substitution model with gamma-distributed rate heterogeneity across sites.
+- `-N 100`: number of bootstrap replicates.
+- `-k`: writes the bootstrap trees with branch lengths.
+- `-x 271828`: random seed for the rapid bootstrap.
+- `-p 31415`: random seed for the parsimony starting trees.
+
+Restore the original taxon names in the best-scoring trees, used by ASTRAL:
 ```
 python3 rename_taxa.py \
-    --trees gene_trees_50p/RAxML_bestTree \
+    --trees coalescents_gene_trees_50p/RAxML_bestTree \
     --prefix RAxML_bestTree. \
     --taxa-map taxa_map.txt
 ```
-And in the trees with bootstrap support, used by wASTRAL:
+And in the trees with branch lengths and bootstrap support, used by wASTRAL:
 ```
 python3 rename_taxa.py \
-    --trees gene_trees_50p/RAxML_bipartitions \
+    --trees coalescents_gene_trees_50p/RAxML_bipartitions \
     --prefix RAxML_bipartitions. \
     --taxa-map taxa_map.txt
 ```
@@ -747,21 +755,21 @@ python3 rename_taxa.py \
 ls removeLB-mafft-phylip-trimmed-gblocks-clean-noempty-50p/*.phylip | wc -l
 ```
 ```
-ls gene_trees_50p/RAxML_bestTree | wc -l
+ls coalescents_gene_trees_50p/RAxML_bestTree | wc -l
 ```
-If some trees are missing, check the end of the RAxML log of those loci in `gene_trees_50p/RAxML_info/`. A common cause is a sequence made only of gaps (see section 5.3.2).
+If some trees are missing, check the end of the RAxML log of those loci in `coalescents_gene_trees_50p/RAxML_info/`. A common cause is a sequence made only of gaps (see section 5.3.2).
 
 #### 6.2.2 Gene tree files for each matrix
-ASTRAL and wASTRAL take as input a single file with one gene tree per line. Create it for each matrix, selecting the trees of the loci present in that matrix. For the best trees (ASTRAL):
+ASTRAL and wASTRAL take as input a single file with one gene tree per line. Create it for each matrix, selecting the trees of the loci present in that matrix. For the best-scoring trees (ASTRAL):
 ```
 for f in removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p/*.nexus; do
-    cat gene_trees_50p/RAxML_bestTree/RAxML_bestTree.$(basename "$f" .nexus)
+    cat coalescents_gene_trees_50p/RAxML_bestTree/RAxML_bestTree.$(basename "$f" .nexus)
 done > bestTrees_60p.tre
 ```
-For the trees with bootstrap support (wASTRAL):
+For the trees with branch lengths and bootstrap support (wASTRAL):
 ```
 for f in removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p/*.nexus; do
-    cat gene_trees_50p/RAxML_bipartitions/RAxML_bipartitions.$(basename "$f" .nexus)
+    cat coalescents_gene_trees_50p/RAxML_bipartitions/RAxML_bipartitions.$(basename "$f" .nexus)
 done > bipartitions_60p.tre
 ```
 ☁️ The number of lines of each file must be the number of loci of the matrix:
@@ -770,14 +778,14 @@ wc -l bestTrees_60p.tre bipartitions_60p.tre
 ```
 
 #### 6.2.3 ASTRAL-III
-ASTRAL-III (Zhang et al., 2018) estimates the species tree that agrees with the largest number of quartets of taxa induced by the gene trees. Branch support is given as local posterior probabilities (Sayyari & Mirarab, 2016):
+ASTRAL (Mirarab et al., 2014; Zhang et al., 2018) estimates the species tree that agrees with the largest number of quartets of taxa induced by the gene trees. Branch support is assessed with local posterior probabilities (Sayyari & Mirarab, 2016). The analysis is run with default parameters:
 ```
 java -jar astral.5.7.8.jar \
     -i bestTrees_60p.tre \
     -o astral_60p.tre \
     2> astral_60p.log
 ```
-⚠️ Important: In ASTRAL-III, the option `-t` does not set the number of threads, but the type of branch annotation (e.g. `-t 2` writes the quartet support of the three alternative topologies of each branch; see section 8.2).
+⚠️ Important: In ASTRAL-III, the option `-t` does not set the number of threads, but the type of branch annotation (e.g. `-t 2` writes the quartet support of the three alternative topologies of each branch).
 
 ☁️ The normalized quartet score (proportion of the quartets of the gene trees that agree with the species tree) is written in the log file:
 ```
@@ -785,9 +793,9 @@ grep -i 'normalized quartet score' astral_60p.log
 ```
 
 #### 6.2.4 Weighted ASTRAL (wASTRAL)
-wASTRAL (Zhang & Mirarab, 2022), from the ASTER package, weights each quartet of the gene trees by the support and length of its branches (hybrid weighting), so that uncertain parts of the gene trees contribute less to the species tree. As gene tree estimation error is usually high in UCE datasets, wASTRAL is recommended over ASTRAL-III:
+Weighted ASTRAL (wASTRAL; Zhang & Mirarab, 2022), from the ASTER package, weights each quartet of the gene trees by the support and length of its branches (hybrid weighting, the default), so that uncertain parts of the gene trees contribute less to the species tree. Branch support is assessed with local posterior probabilities:
 ```
-wastral -S -t 12 \
+wastral -S -t 24 \
     -i bipartitions_60p.tre \
     -o wastral_60p.tre \
     2> wastral_60p.log
@@ -795,9 +803,7 @@ wastral -S -t 12 \
 - `-S`: the support values of the gene trees are bootstrap values on a 0–100 scale.
 - `-t`: number of threads (unlike in ASTRAL-III).
 
-The support values of the output tree are local posterior probabilities.
-
-💡 The species trees of ASTRAL-III and wASTRAL are rooted on an arbitrary taxon. Root them on the outgroup before comparing or drawing them (e.g. in FigTree).
+💡 The species trees of ASTRAL and wASTRAL are rooted on an arbitrary taxon. Root them on the outgroup before comparing or drawing them (e.g. in FigTree).
 
 ## 7. References
 • Aberer, A. J., Kobert, K., & Stamatakis, A. (2014). ExaBayes: massively parallel Bayesian tree inference for the whole-genome era. Molecular Biology and Evolution, 31(10), 2553–2556. https://doi.org/10.1093/molbev/msu236
