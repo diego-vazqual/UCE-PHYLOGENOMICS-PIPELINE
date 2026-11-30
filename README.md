@@ -466,73 +466,43 @@ done
 ```
 
 ### 5.5 Final data matrices
-At this stage, we are interested in minimizing noise in the data and increasing confidence in phylogenetic inferences by removing loci or genes that may be less informative or more prone to error, as well as eliminating missing data. To achieve this, we generate occupancy matrices with different thresholds.
+To reduce the amount of missing data, loci are filtered by occupancy, i.e. by the minimum proportion of taxa in which each locus must be present. Several matrices with different occupancy thresholds can be built (e.g. 50 %, 60 % and 75 %), so that the robustness of the results to missing data can be assessed. The commands below build the 60 % occupancy matrix as an example; to build other matrices, change the threshold and the folder names accordingly.
 
-☁️ Using the Phyluce function `phyluce_align_get_align_summary_data`, we can first obtain information about the number of loci in matrices with varying levels of completeness, the total number of available loci, among other useful metrics.
-
-To obtain this summary, use the following command:
+#### 5.5.1 Alignment summary
+☁️ Before filtering, obtain a summary of the alignments (number of loci, alignment length, number of taxa per locus and number of loci that would be retained at different occupancy thresholds):
 ```
 phyluce_align_get_align_summary_data \
-    --alignments mafft-nexus-internal-no-trimmed-gblocks-clean \
-    --cores 24 \
-    --log-path log 
-```
-
-A 50% occupancy matrix means that each column of the matrix (i.e., each locus) must be present in at least 50% of the taxa to be included. This helps reduce noise and improve data quality for phylogenetic analysis.
-
-For example, to generate a 50% occupancy matrix, use the following command:
-```
-phyluce_align_get_only_loci_with_min_taxa \
-    --alignments mafft-nexus-internal-no-trimmed-gblocks-clean \
-    --taxa 117 \
-    --percent 0.50 \
-    --output mafft-clean-nexus-internal-trimmed-gblocks-clean-50p \
+    --alignments removeLB-mafft-nexus-trimmed-gblocks-clean-noempty \
     --cores 24 \
     --log-path log
 ```
-In the `--taxa` option, you must specify the number of taxa present, and in the `--percent` option, the desired occupancy threshold for the matrix (0.5 = 50%; 0.75 = 75%...).
 
-☁️ To obtain statistics on how many ECUs have been conserved for each species, we can recalculate the statistics in a similar way as above.
+#### 5.5.2 Occupancy matrices
+Keep only the loci present in at least a given proportion of taxa:
+```
+phyluce_align_get_only_loci_with_min_taxa \
+    --alignments removeLB-mafft-nexus-trimmed-gblocks-clean-noempty \
+    --taxa 145 \
+    --percent 0.60 \
+    --output removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p \
+    --cores 24 \
+    --log-path log
+```
+- `--taxa`: total number of taxa in the dataset (section 5.1).
+- `--percent`: occupancy threshold, i.e. the minimum proportion of taxa in which a locus must be present (e.g. 0.50 = 50 %, 0.60 = 60 %, 0.75 = 75 %). Higher thresholds produce matrices with fewer loci but less missing data.
 
- ```
-phyluce_align_convert_one_align_to_another \
---alignments mafft-nexus-internal-trimmed-gblocks-clean-50p \
---output mafft-fastas-internal-trimmed-gblocks-clean-50p \
---input-format nexus \
---output-format fasta \
---cores 24 \
---log-path log
-```
- ```
-bash add_tag.sh
-```
- ```
-cd mafft-clean-fastas-internal-trimmed-gblocks-clean-50p
-cat * >>  all-fastas-50p
-```
- ```
-phyluce_assembly_explode_get_fastas_file \
---input all-fastas-50p \
---output exploded-fastas-50p \
---by-taxon
-```
- ```
-echo "Sample ID,UCE loci,total bp,mean length,95 CI length,min length,max length, median legnth, contigs >1kb" > fasta_lengths_50p.csv
-for i in exploded-fastas-50p/*.fasta; do  
-    phyluce_assembly_get_fasta_lengths --input "$i" --csv >> fasta_lengths_50p.csv  
-done
-```
-### 5.7 Preparing data for phylogenomic analysis
-To ensure that IQ-TREE2, ExaBayes, and ASTRAL can recognize our files, we need to concatenate all our UCEs from the matrix into a single file in phylip format.
+☁️ To check how many loci each taxon keeps in the matrix, repeat the steps of section 5.4.5 using the folder of the matrix (`removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p`) as input.
 
-To do this, run:
- ```
+#### 5.5.3 Concatenation
+The loci of the matrix are concatenated into a single alignment in PHYLIP format, which is the input of the concatenated analyses (IQ-TREE and ExaBayes). The command also writes a `.charsets` file with the position of each locus in the concatenated alignment, which is used to build the partition file for the partitioned analyses:
+```
 phyluce_align_concatenate_alignments \
-    --alignments mafft-clean-nexus-internal-trimmed-gblocks-clean-50p \
-    --output mafft-clean-nexus-internal-trimmed-gblocks-clean-50p-IQTree \
+    --alignments removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p \
+    --output removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree \
     --phylip \
     --log-path log
 ```
+💡 The coalescent analyses (ASTRAL) do not use the concatenated alignment, but the gene trees of the loci of each matrix.
 
 ## 6. Phylogenomic Analysis
 ### 6.1 IQ-TREE2
