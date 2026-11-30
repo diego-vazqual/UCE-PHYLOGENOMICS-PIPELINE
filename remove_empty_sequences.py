@@ -22,8 +22,8 @@
 #
 # Example:
 #   python3 remove_empty_sequences.py \
-#       mafft-nexus-internal-no-trimmed-gblocks-clean \
-#       mafft-nexus-internal-no-trimmed-gblocks-clean-noempty
+#       mafft-nexus-trimmed-gblocks-clean \
+#       mafft-nexus-trimmed-gblocks-clean-noempty
 #
 # Output (in the working directory):
 #   empty_sequences_removed.tsv   loci and taxa removed
