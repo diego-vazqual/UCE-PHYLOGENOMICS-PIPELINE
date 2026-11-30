@@ -11,12 +11,11 @@
    - [5.1 Aligning UCE loci](#51-aligning-uce-loci)  
    - [5.2 Gblocks](#52-gblocks)  
    - [5.3 Alignment cleaning](#53-alignment-cleaning)  
-   - [5.4 Remove long terminal branches](#54-remove-long-terminal-branches)    
-   - [5.5 Final data matrices](#56-final-data-matrices)  
-6. [Phylogenomic Analysis](#6-phylogenomic-analysis)  
-   - [6.1 IQ-TREE2](#61-iq-tree2)  
-   - [6.2 ExaBayes](#62-exabayes)  
-   - [6.3 ASTRAL-III](#63-astral-iii)  
+   - [5.4 Remove long terminal branches](#54-remove-long-terminal-branches)  
+   - [5.5 Final data matrices](#55-final-data-matrices)  
+6. [Phylogenomic analyses](#6-phylogenomic-analyses)  
+   - [6.1 Concatenation-based analyses](#61-concatenation-based-analyses)  
+   - [6.2 Coalescent-based analyses](#62-coalescent-based-analyses)  
 7. [References](#7-references)
 ---
 
@@ -510,7 +509,7 @@ The commands in this and the following sections use the 60 % occupancy matrix as
 The concatenated alignments (section 5.5.3) are analysed with maximum likelihood (IQ-TREE 2) and Bayesian inference (ExaBayes).
 
 #### 6.1.1 Maximum likelihood with the GHOST model
-To infer the maximum likelihood tree, we use IQ-TREE 2 (Minh et al., 2020) with the GHOST model (Crotty et al., 2020). Deep phylogenies are prone to heterotachy, i.e. changes in the evolutionary rate of a site across lineages, and GHOST accounts for it by combining several classes of sites, each with its own set of branch lengths, under a common topology. Here we use the GTR substitution model with 4 GHOST classes (`GTR+FO*H4`), and estimate node support with 1,500 ultrafast bootstrap replicates:
+To infer the maximum likelihood tree, we use IQ-TREE 2 (Minh et al., 2020) with the GHOST model (Crotty et al., 2020). Deep phylogenies are prone to heterotachy, i.e. changes in the evolutionary rate of a site across lineages, and GHOST accounts for it by combining several classes of sites, each with its own set of branch lengths, under a common topology. Here we use the GTR substitution model with 4 GHOST classes (`GTR+FO*H4`), and estimate node support with 1,500 ultrafast bootstrap replicates (Hoang et al., 2018):
 ```
 iqtree2 \
     -s removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree.phylip \
@@ -843,6 +842,10 @@ wastral -S -t 24 \
 • Stamatakis, A. (2006). RAxML-VI-HPC: maximum likelihood-based phylogenetic analyses with thousands of taxa and mixed models. Bioinformatics, 22(21), 2688–2690. https://doi.org/10.1093/bioinformatics/btl446
 
 • Stamatakis, A. (2014). RAxML version 8: a tool for phylogenetic analysis and post-analysis of large phylogenies. Bioinformatics, 30(9), 1312-1313. https://doi.org/10.1093/bioinformatics/btu033
+
+• Zhang, C., & Mirarab, S. (2022). Weighting by gene tree uncertainty improves accuracy of quartet-based species trees. Molecular Biology and Evolution, 39(12), msac215. https://doi.org/10.1093/molbev/msac215
+
+• Zhang, C., Rabiee, M., Sayyari, E., & Mirarab, S. (2018). ASTRAL-III: polynomial time species tree reconstruction from partially resolved gene trees. BMC Bioinformatics, 19(Suppl 6), 153. https://doi.org/10.1186/s12859-018-2129-y
 
 
 • For this work we have used the seqs2occupancy.py (https://github.com/tauanajc/phylo_scripts/blob/master/seqs2occupancy.py) script created by Dr. Tauana Cunha and Dr. Bruno Medeiros.
