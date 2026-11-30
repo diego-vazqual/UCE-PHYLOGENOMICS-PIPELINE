@@ -1,34 +1,58 @@
+#!/usr/bin/env python3
+# ============================================================
+# rename_taxa.py
+#
+# Replace the short taxon codes (e.g. Taxa1) in a folder of tree
+# files by the original taxon names, using the same mapping file
+# as alignment_phylip_format.py. The files are overwritten.
+#
+# Usage (from the working directory):
+#   python3 rename_taxa.py \
+#       --trees gene_trees/RAxML_bipartitions \
+#       --prefix RAxML_bipartitions. \
+#       --taxa-map taxa_map.txt
+#
+# Arguments:
+#   --trees     folder with the tree files
+#   --prefix    only files whose name starts with this prefix are
+#               renamed (e.g. RAxML_bipartitions. or RAxML_bestTree.)
+#   --taxa-map  two whitespace-separated columns: original taxon name
+#               and short code (e.g. Acteon_sp  Taxa1)
+# ============================================================
+
 import os
 import re
+import sys
+import argparse
 
-# Step 1: Read the taxon map
-taxa_map = {}
-with open("taxa_map.txt", "r") as f:
+parser = argparse.ArgumentParser(
+    description="Replace short taxon codes in tree files by the original taxon names.")
+parser.add_argument("--trees", required=True, help="Folder with the tree files")
+parser.add_argument("--prefix", required=True,
+                    help="Prefix of the tree files to rename (e.g. RAxML_bipartitions.)")
+parser.add_argument("--taxa-map", required=True,
+                    help="Mapping file: original taxon name <whitespace> short code")
+args = parser.parse_args()
+
+code_to_name = {}
+with open(args.taxa_map) as f:
     for line in f:
-        if line.strip():
-            parts = line.strip().split()
-            if len(parts) == 2:
-                name, taxa = parts
-                taxa_map[taxa] = name
+        parts = line.split()
+        if len(parts) == 2:
+            code_to_name[parts[1]] = parts[0]
 
-# Step 2: Process each file of type RAxML_bipartitions*
-folder = "raxml_out/bestTree"
+# A single regular expression replaces every whole code at once
+pattern = re.compile(r"\b(" + "|".join(map(re.escape, code_to_name)) + r")\b")
 
-for filename in os.listdir(folder):
-    if filename.startswith("RAxML_bestTree."):
-        filepath = os.path.join(folder, filename)
+files = sorted(f for f in os.listdir(args.trees) if f.startswith(args.prefix))
+if not files:
+    sys.exit(f"ERROR: no files starting with '{args.prefix}' found in {args.trees}")
 
-        # Read the tree
-        with open(filepath, "r") as f:
-            tree = f.read()
+for fn in files:
+    path = os.path.join(args.trees, fn)
+    with open(path) as f:
+        tree = f.read()
+    with open(path, "w") as f:
+        f.write(pattern.sub(lambda m: code_to_name[m.group(1)], tree))
 
-        # Step 3: Replace each TaxaX with the real name
-        for taxa_code, real_name in taxa_map.items():
-            # Ensures that only whole taxa are replaced
-            tree = re.sub(r'\b{}\b'.format(re.escape(taxa_code)), real_name, tree)
-
-        # Step 4: Overwrite the file with the real names
-        with open(filepath, "w") as f:
-            f.write(tree)
-
-print("✅ All trees have been updated with the real names.")
+print(f"Renamed taxa in {len(files)} tree files in {args.trees}")
