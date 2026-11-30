@@ -10,11 +10,9 @@
 5. [Alignment](#5-alignment)  
    - [5.1 Aligning UCE loci](#51-aligning-uce-loci)  
    - [5.2 Gblocks](#52-gblocks)  
-   - [5.3 Alignment cleaning](#53-alignment-cleaning)
-   - [5.4 Remove empty sequences](#54-remove-empty-sequences)  
-   - [5.5 Remove long terminal branches](#54-remove-long-terminal-branches)  
-   - [5.6 Preparing data for phylogenomic analysis](#55-preparing-data-for-phylogenomic-analysis)  
-   - [5.7 Final data matrices](#56-final-data-matrices)  
+   - [5.3 Alignment cleaning](#53-alignment-cleaning)  
+   - [5.4 Remove long terminal branches](#54-remove-long-terminal-branches)    
+   - [5.5 Final data matrices](#56-final-data-matrices)  
 6. [Phylogenomic Analysis](#6-phylogenomic-analysis)  
    - [6.1 IQ-TREE2](#61-iq-tree2)  
    - [6.2 ExaBayes](#62-exabayes)  
@@ -323,6 +321,8 @@ Three commonly used configurations, from most to least stringent, are shown belo
 **Configuration 3** (`--b1 0.5 --b2 0.5 --b3 10 --b4 4`): least stringent (keeps the most positions, but also more poorly aligned regions).
 
 ### 5.3 Alignment cleaning
+
+#### 5.3.1 Remove locus
 After alignment and trimming, the name of each sequence includes both the locus and the taxon name (e.g. `'uce-1000_Acteon_sp'`). As each alignment corresponds to a single locus, the locus name is removed so that each sequence is identified only by its taxon name (e.g. `Acteon_sp`). This is required to concatenate the loci and to compare taxa across alignments in the following steps:
 ```
 phyluce_align_remove_locus_name_from_files \
@@ -333,7 +333,7 @@ phyluce_align_remove_locus_name_from_files \
 ```
 📌 Adjust `--cores` to the available resources.
 
-### 5.4 Remove empty sequences
+#### 5.3.2 Remove empty sequences
 After Gblocks, some alignments may contain sequences made only of gaps or missing data (`-`, `?`, `N`). This happens when a taxon only had sequence in the columns removed by Gblocks. These empty sequences cause two problems:
 
 - RAxML refuses to build a gene tree from an alignment that contains them (`ERROR: Sequence ... consists entirely of undetermined values`). As a result, those loci have no gene tree for the long-branch filter (section 5.5) or for the coalescent analyses (ASTRAL), and pass the long-branch filter without being checked.
@@ -349,10 +349,10 @@ python3 remove_empty_sequences.py \
 
 ⚠️ Important: From this step on, use the folder `mafft-nexus-trimmed-gblocks-clean-noempty` as input for the long-branch filter.
 
-### 5.5 Remove long terminal branches
+### 5.4 Remove long terminal branches
 Even after cleaning, the alignments may contain atypical sequences, such as contaminants, chimeras or non-homologous sequences (e.g. paralogs). These sequences can produce abnormally long terminal branches in the gene trees (Mai & Mirarab, 2018) and cause artefacts in the phylogenetic inference, such as long-branch attraction. To detect and remove them, we build a gene tree for each locus and apply the dual filtering criterion of Fedosov et al. (2024), implemented in the script `remove_long_branches.py`.
 
-#### 5.5.1 Taxon name mapping
+#### 5.4.1 Taxon name mapping
 RAxML (used here to build the gene trees) works with the strict PHYLIP format, which allows taxon names of at most 10 characters. The taxon names are therefore replaced by short codes (`Taxa1`, `Taxa2`, etc.) using a mapping file, `taxa_map.txt`, with the original name in the first column and the code in the second, separated by a tab. Create it from `taxon-set.conf` (section 4.2):
 ```
 awk 'NR>1 && NF {n++; print $1"\tTaxa"n}' taxon-set.conf > taxa_map.txt
@@ -364,7 +364,7 @@ Acteon_tornatilis	Taxa2
 Akera_bullata	Taxa3
 ```
 
-#### 5.5.2 Taxon groups
+#### 5.4.2 Taxon groups
 To evaluate the terminal branches, the script `remove_long_branches.py` calculates two sets of statistics: (i) the distribution of terminal branch lengths within each gene tree (per locus), and (ii) the distribution of branch lengths of each taxon across all the gene trees in which it is present (per taxon). For the per-taxon distribution, the trees are separated into two categories, because a taxon that is the only representative of its group in a tree (singleton; e.g. the only member of its family) is expected to have a longer terminal branch than when other members of its group are present (non-singleton). The group of each taxon is given in the file `spms_info.txt`, with two columns separated by a tab and the headers `Bigtaxon` (group) and `Taxon` (original taxon name):
 
 ✏️ Example `spms_info.txt`:
@@ -379,7 +379,7 @@ Aplysiida	Akera_bullata
 comm -3 <(cut -f1 taxa_map.txt | sort) <(tail -n +2 spms_info.txt | cut -f2 | sort)
 ```
 
-#### 5.5.3 Gene trees
+#### 5.4.3 Gene trees
 Convert the alignments to PHYLIP format, replacing the taxon names by the codes of `taxa_map.txt`, with the script `alignment_phylip_format.py`:
 ```
 python3 alignment_phylip_format.py \
@@ -405,7 +405,7 @@ python3 rename_taxa.py \
     --taxa-map taxa_map.txt
 ```
 
-#### 5.5.4 Long-branch filter
+#### 5.4.4 Long-branch filter
 A terminal branch is removed from a locus when its length exceeds both:
 - **Per-locus criterion:** the mean + 2.7 standard deviations of the per-locus distribution (i), i.e. of all the terminal branches of that gene tree.
 - **Per-taxon criterion:** the mean + 2.7 standard deviations of the per-taxon distribution (ii) of that taxon, in the category (singleton or non-singleton) that corresponds to it in that gene tree.
@@ -428,7 +428,7 @@ The script writes the filtered alignments, with the same file names, to the outp
 - `taxon_stats.tsv`: mean and standard deviation of the branch lengths of each taxon (singleton and non-singleton).
 - `summary_report.txt`: number of loci with removed taxa, number of removed terminals per taxon, and taxa with too few trees (< 5) to compute a reliable per-taxon threshold.
 
-#### 5.5.5 Statistics per taxon after the filter
+#### 5.4.5 Statistics per taxon after the filter
 ☁️ To check how many loci each taxon has after the filter, repeat the statistics of section 4.2.1 on the filtered alignments. First, convert them to FASTA format:
 ```
 phyluce_align_convert_one_align_to_another \
@@ -465,7 +465,7 @@ for i in exploded-fastas-removeLB/*.fasta; do
 done
 ```
 
-### 5.6 Final data matrices
+### 5.5 Final data matrices
 At this stage, we are interested in minimizing noise in the data and increasing confidence in phylogenetic inferences by removing loci or genes that may be less informative or more prone to error, as well as eliminating missing data. To achieve this, we generate occupancy matrices with different thresholds.
 
 ☁️ Using the Phyluce function `phyluce_align_get_align_summary_data`, we can first obtain information about the number of loci in matrices with varying levels of completeness, the total number of available loci, among other useful metrics.
