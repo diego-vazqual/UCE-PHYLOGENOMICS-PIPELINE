@@ -633,35 +633,79 @@ iqtree2 \
 - `--rcluster 10`: to save time, only the top 10 % of the possible merges are evaluated at each step (relaxed clustering algorithm).
 - `--mrate G,R,E`: rate heterogeneity models considered for each partition (gamma, FreeRate and equal rates).
 
-### 6.2 Exabayes
-To infer the tree using Bayesian statistics, we will use the ExaBayes program. 
+#### 6.1.3 Bayesian inference
+The Bayesian tree is inferred with ExaBayes (Aberer et al., 2014) on the concatenated alignment, under a single GTR+Γ model for the whole alignment (unpartitioned). ExaBayes is slow and requires a lot of memory, so it is run in parallel (MPI) on a high-performance computing (HPC) cluster managed with Slurm.
 
-📌 This software requires a considerable amount of memory and is a slow process. Therefore, a compiler is used to run parallel processes (MPI), and in our case, the analysis was performed in a high-performance computing (HPC) environment managed with Slurm. We also recommend using tmux or another background process manager, as this is a time-consuming task.
+The analysis consists of four independent runs, each with four Metropolis-coupled chains (one cold and three heated). Comparing the independent runs is what allows assessing convergence.
 
-To automate the process, we created a script called `exabayes.sh`, which runs four successive executions. To run this analysis using the script, you will need a configuration file `config.nex` that specifies the parameters and variables for the Bayesian analysis. Be sure to review and adjust this file according to the requirements of your study.
+##### Configuration file
+The parameters of the analysis are set in the configuration file `config.nex`:
+```
+begin run;
+  [run parameters]
+  numRuns 1
+  numGen 1000000
+  diagFreq 5000
+  samplingFreq 500
+  printFreq 500
+  parsimonyStart true
+  [Metropolis-coupled MCMC]
+  numCoupledChains 4
+  [convergence]
+  sdsfConvergence 0.01
+  burninProportion 0.25
+end;
+```
+- `numRuns 1`: each execution of ExaBayes runs a single chain; the four independent runs are launched as separate processes by the script `exabayes.sh`.
+- `numGen`: number of generations of each run.
+- `samplingFreq`: a tree and the parameter values are saved every 500 generations.
+- `parsimonyStart true`: each run starts from a different parsimony tree.
+- `numCoupledChains 4`: number of Metropolis-coupled chains per run.
+- `burninProportion 0.25`: proportion of the samples discarded as burn-in.
 
-Once the execution is complete, we will check the parameters to confirm that it was carried out correctly.
+##### Running ExaBayes
 
-• Check if parameters converged (ESS should be >100, PSRF should be <1.1)
+The script `exabayes.sh` launches the four runs (`run1` to `run4`) at the same time, each with its own random seed. Edit the Slurm options (number of tasks, threads, memory, time and partition) and the modules to load according to your cluster, and the name of the alignment. Then submit the job:
 ```
-postProcParam -f ExaBayes_parameters.run-0.run1 ExaBayes_parameters.run-0.run2 ExaBayes_parameters.run-0.run3 ExaBayes_parameters.run-0.run4 -n combinedParams
+sbatch exabayes.sh
 ```
-• Calculate standard deviation of split frequencies (aka convergence, ASDSF should be <1%)
+📌 Each run uses 4 MPI processes (`mpirun -np 4`), so the four runs need 16 tasks (`--ntasks=16`). `--no-requeue` prevents Slurm from restarting the job automatically after a node failure, which would fail because the output files of the runs already exist.
+
+☁️ To follow the progress of the runs (last generation reached by each one):
 ```
-sdsf -f ExaBayes_topologies.run-0.run1 ExaBayes_topologies.run-0.run2 ExaBayes_topologies.run-0.run3 ExaBayes_topologies.run-0.run4
+for i in 1 2 3 4; do tail -1 ExaBayes_info.run$i; done
 ```
-• Verify that the chains have explored multiple topologies and that there is consistency among replicates (Number of topologies should be > 1,000).
+⚠️ Important: Comments in `config.nex` must be written in square brackets (`[ ... ]`). ExaBayes does not recognise `#` as a comment: it reads the words of the comment as options and values, and the options that follow are silently ignored and replaced by their default values (e.g. `numGen` defaults to 1,000,000). Check that the configuration file has been read correctly in the first minute of the analysis: the error file of the job must not contain the warning `ignoring unknown value`:
 ```
-grep -v "^#" ExaBayes_topologies.run-0.run1 | sort | uniq | wc -l
-grep -v "^#" ExaBayes_topologies.run-0.run2 | sort | uniq | wc -l
-grep -v "^#" ExaBayes_topologies.run-0.run3 | sort | uniq | wc -l
-grep -v "^#" ExaBayes_topologies.run-0.run4 | sort | uniq | wc -l
+grep -c 'ignoring unknown' BI_60p_*.err
 ```
 
-Finally, the consensus tree must be generated:
+##### Assessing convergence
+1. Average standard deviation of split frequencies (ASDSF) between the four runs, which measures whether they sample the same trees. Values below 1 % indicate good convergence (below 5 % is acceptable). In `sdsf`, the relative burn-in is set with `-r` (the option `-b` sets an absolute number of samples):
 ```
-consense -f ExaBayes_topologies.run-0.run1 ExaBayes_topologies.run-0.run2 ExaBayes_topologies.run-0.run3 ExaBayes_topologies.run-0.run4
+sdsf -f ExaBayes_topologies.run-0.run1 ExaBayes_topologies.run-0.run2 ExaBayes_topologies.run-0.run3 ExaBayes_topologies.run-0.run4 -r 0.25
 ```
+2. Effective sample size (ESS) and potential scale reduction factor (PSRF) of the model parameters. The ESS should be above 200 for all parameters, and the PSRF close to 1 (below 1.02). In `postProcParam`, the relative burn-in is set with `-b`:
+```
+postProcParam -n params_60p -f ExaBayes_parameters.run-0.run1 ExaBayes_parameters.run-0.run2 ExaBayes_parameters.run-0.run3 ExaBayes_parameters.run-0.run4 -b 0.25
+```
+The results are written to `ExaBayes_parameterStatistics.params_60p`.
+
+3. Stationarity of the log-likelihood. The four runs should reach the same plateau of log-likelihood well before the end of the burn-in, and oscillate around it without trend. To print the log-likelihood (third column of the parameter files) every 100,000 generations:
+```
+for i in 1 2 3 4; do
+    echo "== run$i"
+    awk 'NR>2 && $1 % 100000 == 0 {printf "%8d  %.1f\n", $1, $3}' ExaBayes_parameters.run-0.run$i
+done
+```
+💡 The parameter files can also be loaded in Tracer (Rambaut et al., 2018) to inspect the traces visually.
+
+##### Consensus tree
+Once convergence has been confirmed, build the extended majority-rule consensus tree with the posterior probabilities of the nodes:
+```
+consense -f ExaBayes_topologies.run-0.run1 ExaBayes_topologies.run-0.run2 ExaBayes_topologies.run-0.run3 ExaBayes_topologies.run-0.run4 -b 0.25 -n BI_60p
+```
+The consensus tree is written in Newick (`ExaBayes_ConsensusExtendedMajorityRuleNewick.BI_60p`) and NEXUS (`ExaBayes_ConsensusExtendedMajorityRuleNexus.BI_60p`) format.
 
 ### 6.3 ASTRAL-III
 Finally, to infer the coalescent trees, we will utilize ASTRAL-III, implemented in Java.
@@ -705,6 +749,8 @@ java -jar /home/intern/Desktop/apps/ASTRAL/astral.5.7.8.jar -i astral_raxml_outp
 
 • Hoang, D. T., Chernomor, O., Von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518–522. https://doi.org/10.1093/molbev/msx281
 
+• Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587–589. https://doi.org/10.1038/nmeth.4285
+
 • Katoh, K., & Standley, D. M. (2013). MAFFT Multiple Sequence Alignment software version 7: Improvements in performance and usability. Molecular Biology and Evolution, 30(4), 772–780. https://doi.org/10.1093/molbev/mst010
 
 • Mai, U., & Mirarab, S. (2018). TreeShrink: fast and accurate detection of outlier long branches in collections of phylogenetic trees. BMC Genomics, 19(Suppl 5), 272. https://doi.org/10.1186/s12864-018-4620-2
@@ -712,6 +758,8 @@ java -jar /home/intern/Desktop/apps/ASTRAL/astral.5.7.8.jar -i astral_raxml_outp
 • Minh, B. Q., Schmidt, H. A., Chernomor, O., Schrempf, D., Woodhams, M. D., Von Haeseler, A., & Lanfear, R. (2020). IQ-TREE 2: new models and efficient methods for phylogenetic inference in the genomic era. Molecular Biology and Evolution, 37(5), 1530–1534. https://doi.org/10.1093/molbev/msaa015
 
 • Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541–i548. https://doi.org/10.1093/bioinformatics/btu462
+
+• Rambaut, A., Drummond, A. J., Xie, D., Baele, G., & Suchard, M. A. (2018). Posterior summarization in Bayesian phylogenetics using Tracer 1.7. Systematic Biology, 67(5), 901–904. https://doi.org/10.1093/sysbio/syy032
 
 • Sayyari, E., & Mirarab, S. (2016). Fast coalescent-based computation of local branch support from quartet frequencies. Molecular Biology and Evolution, 33(7), 1654–1668. https://doi.org/10.1093/molbev/msw079
 
