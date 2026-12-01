@@ -32,7 +32,7 @@ ALIGNMENTS=""
 OUTPUT=""
 CORES=24
 THREADS_PER_JOB=6
-RAXML_BIN=""/home/intern/miniconda3/bin/raxmlHPC-PTHREADS""
+RAXML_BIN="/home/intern/miniconda3/bin/raxmlHPC-PTHREADS"
 
 while [ $# -gt 0 ]; do
     case "$1" in
