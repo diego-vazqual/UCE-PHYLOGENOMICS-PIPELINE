@@ -21,14 +21,18 @@
 
 ## 1. REQUIREMENTS
 
-* ASTRAL-III (https://github.com/smirarab/ASTRAL)
+* ASTER v1.25.3.8, for wASTRAL (https://github.com/chaoszhang/ASTER)
+* ASTRAL-III v5.7.8 (https://github.com/smirarab/ASTRAL) and Java
+* Biopython and NumPy (Python 3), for the Python scripts of this repository
 * CD-HIT-DUP (https://sites.google.com/view/cd-hit)
 * ExaBayes v1.5 (https://cme.h-its.org/exelixis/web/software/exabayes/)
 * Fastp (https://github.com/OpenGene/fastp)
+* GNU parallel v20210822 (https://www.gnu.org/software/parallel/)
 * IQ-TREE v2.2.5 (https://iqtree.github.io/)
 * OpenMPI 4.1.0-10 (https://www.open-mpi.org)
-* Phyluce v1.7.2 (https://phyluce.readthedocs.io/en/latest/)
-
+* Phyluce v1.7.2 (https://phyluce.readthedocs.io/en/latest/), which includes SPAdes, MAFFT and Gblocks
+* RAxML v8.2.12 (https://github.com/stamatak/standard-RAxML)
+* wASTRAL v1.25.3.8, from the ASTER package (https://github.com/chaoszhang/ASTER)
 ---
 
 ## 2. Clean reads
