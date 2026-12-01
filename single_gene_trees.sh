@@ -21,7 +21,9 @@
 #   --cores            total number of threads to use (default: 24)
 #   --threads-per-job  threads per RAxML run (default: 6); the number of
 #                      alignments run at the same time is cores / threads-per-job
-#   --raxml            RAxML executable (default: raxmlHPC-PTHREADS)
+#   --raxml            RAxML executable (default: /home/intern/miniconda3/bin/raxmlHPC-PTHREADS,
+#                      the path in the group server; use --raxml raxmlHPC-PTHREADS if RAxML
+#                      is in the PATH, or give the full path to your executable)
 #
 # Requirements: RAxML (PTHREADS version), GNU parallel
 # ============================================================
@@ -30,7 +32,7 @@ ALIGNMENTS=""
 OUTPUT=""
 CORES=24
 THREADS_PER_JOB=6
-RAXML_BIN="raxmlHPC-PTHREADS"
+RAXML_BIN=""/home/intern/miniconda3/bin/raxmlHPC-PTHREADS""
 
 while [ $# -gt 0 ]; do
     case "$1" in
