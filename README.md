@@ -495,6 +495,8 @@ bash single_gene_trees.sh \
 
 📌 `--cores` is the total number of threads and `--threads-per-job` the number of threads of each RAxML run; the number of loci analysed at the same time is `--cores` / `--threads-per-job`.
 
+💡 By default, the scripts `single_gene_trees.sh` and `coalescents_gene_trees.sh` (section 6.2.1) use the RAxML executable of the group server (`/home/intern/miniconda3/bin/raxmlHPC-PTHREADS`). On another computer, give the path to your RAxML executable with the option `--raxml` (or `--raxml raxmlHPC-PTHREADS` if RAxML is in the PATH).
+
 Restore the original taxon names in the gene trees used by the filter (`RAxML_bipartitions`) with the script `rename_taxa.py`:
 
 ```
