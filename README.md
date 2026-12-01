@@ -388,11 +388,11 @@ The trimmed alignments are written in NEXUS format. The four Gblocks parameters 
 
 Three commonly used configurations, from most to least stringent, are shown below. The command above uses configuration 1:
 
-**Configuration 1** (`--b1 0.5 --b2 0.85 --b3 4 --b4 8`): most stringent (removes the most positions).
+- **Configuration 1** (`--b1 0.5 --b2 0.85 --b3 4 --b4 8`): most stringent (removes the most positions).
 
-**Configuration 2** (`--b1 0.5 --b2 0.5 --b3 6 --b4 6`): intermediate.
+- **Configuration 2** (`--b1 0.5 --b2 0.5 --b3 6 --b4 6`): intermediate.
 
-**Configuration 3** (`--b1 0.5 --b2 0.5 --b3 10 --b4 4`): least stringent (keeps the most positions, but also more poorly aligned regions).
+- **Configuration 3** (`--b1 0.5 --b2 0.5 --b3 10 --b4 4`): least stringent (keeps the most positions, but also more poorly aligned regions).
 
 ### 5.3 Alignment cleaning
 
