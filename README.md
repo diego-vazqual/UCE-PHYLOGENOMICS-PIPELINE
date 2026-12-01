@@ -1,5 +1,7 @@
 # Guide for UCE Phylogenomic Analysis
 
+![Ultra Conserved Elements](ultraconserved-header.png)
+
 ## INDEX
 
 1. [Requirements](#1-requirements)
