@@ -21,7 +21,6 @@
 
 ## 1. REQUIREMENTS
 
-* ASTER v1.25.3.8, for wASTRAL (https://github.com/chaoszhang/ASTER)
 * ASTRAL-III v5.7.8 (https://github.com/smirarab/ASTRAL) and Java
 * Biopython and NumPy (Python 3), for the Python scripts of this repository
 * CD-HIT-DUP (https://sites.google.com/view/cd-hit)
@@ -52,7 +51,7 @@ done
 
 ### 2.2 FASTP
 
-Quality filtering (removal of low-quality bases and reads), adapter trimming, trimming of poly-G tails and base correction in overlapping read pairs are performed with fastp, using the script `fastp.sh`. The script takes as input a folder with one subfolder per sample, each containing its R1 and R2 files (`*_R1*.fastq.gz`, `*_R2*.fastq.gz`), and writes the cleaned reads (`<sample>-READ1.fastq`, `<sample>-READ2.fastq`) and the fastp quality reports (HTML and JSON) to one subfolder per sample in the output directory.
+Quality filtering (removal of low-quality bases and reads), adapter trimming, trimming of poly-G tails and base correction in overlapping read pairs are performed with fastp (Chen et al., 2018), using the script `fastp.sh`. The script takes as input a folder with one subfolder per sample, each containing its R1 and R2 files (`*_R1*.fastq.gz`, `*_R2*.fastq.gz`), and writes the cleaned reads (`<sample>-READ1.fastq`, `<sample>-READ2.fastq`) and the fastp quality reports (HTML and JSON) to one subfolder per sample in the output directory.
 
 Activate the environment where fastp is installed before running the script:
 
@@ -68,7 +67,7 @@ bash fastp.sh data/fastq data/clean_reads_fastq
 
 ### 2.3 CD-HIT-DUP
 
-Duplicate read pairs are removed with CD-HIT-DUP before assembling the contigs with SPAdes. The script cd-hit-dup.sh takes as input the output folder of fastp.sh and writes the deduplicated reads, compressed (`<sample>-READ1.fastq`, `<sample>-READ2.fastq`), to one subfolder per sample in the output directory. For each read pair, CD-HIT-DUP joins the first 30 bases of both reads (`-u 30`), and pairs that are identical or nearly identical in this region are considered duplicates, regardless of the total length of the reads (`-m false)`.
+Duplicate read pairs are removed with CD-HIT-DUP (Fu et al., 2012) before assembling the contigs with SPAdes. The script `cd-hit-dup.sh` takes as input the output folder of `fastp.sh` and writes the deduplicated reads, compressed (`<sample>-READ1.fastq.gz`, `<sample>-READ2.fastq.gz`), to one subfolder per sample in the output directory. For each read pair, CD-HIT-DUP joins the first 30 bases of both reads (`-u 30`), and pairs that are identical or nearly identical in this region are considered duplicates, regardless of the total length of the reads (`-m false`).
 
 ```
 bash cd-hit-dup.sh data/clean_reads_fastq data/clean_reads_cdhitdup
@@ -78,7 +77,7 @@ bash cd-hit-dup.sh data/clean_reads_fastq data/clean_reads_cdhitdup
 
 ### 3.1 SPAdes
 
-Clean reads are assembled into contigs with SPAdes, as implemented in Phyluce. Phyluce requires a configuration file (`assembly.conf`) with a `[samples]` header followed by one line per sample with the sample name and the absolute path to the folder containing its clean reads, separated by a colon.
+Clean reads are assembled into contigs with SPAdes (Bankevich et al., 2012), as implemented in Phyluce (Faircloth, 2016). Phyluce requires a configuration file (`assembly.conf`) with a `[samples]` header followed by one line per sample with the sample name and the absolute path to the folder containing its clean reads, separated by a colon.
 
 From the working directory, create the configuration file from the output folder of section 2.3. First, write the header:
 
@@ -811,7 +810,7 @@ The parameters of the analysis are set in the configuration file `config.nex`:
 begin run;
   [run parameters]
   numRuns 1
-  numGen 1000000
+  numGen 5000000
   diagFreq 5000
   samplingFreq 500
   printFreq 500
@@ -1029,7 +1028,7 @@ wastral -S -t 24 \
 
 • Bankevich, A., Nurk, S., Antipov, D., Gurevich, A. A., Dvorkin, M., Kulikov, A. S., Lesin, V. M., Nikolenko, S. I., Pham, S., Prjibelski, A. D., Pyshkin, A. V., Sirotkin, A. V., Vyahhi, N., Tesler, G., Alekseyev, M. A., & Pevzner, P. A. (2012). SPAdes: A new genome assembly algorithm and its applications to single-cell sequencing. Journal of Computational Biology, 19(5), 455–477. https://doi.org/10.1089/cmb.2012.0021
 
-• Castresana, J. (2000). Selection of conserved blocks from multiple alignments for their use in phylogenetic analysis. Molecular Biology and Evolution, 17(4), 540–552. [https://academic.oup.com/mbe/article/17/4/540/1127654](https://academic.oup.com/mbe/article/17/4/540/1127654)
+• Castresana, J. (2000). Selection of conserved blocks from multiple alignments for their use in phylogenetic analysis. Molecular Biology and Evolution, 17(4), 540–552. https://doi.org/10.1093/oxfordjournals.molbev.a026334
 
 • Chen, S., Zhou, Y., Chen, Y., & Gu, J. (2018). fastp: an ultra-fast all-in-one FASTQ preprocessor. Bioinformatics, 34(17), i884–i890. https://doi.org/10.1093/bioinformatics/bty560
 
