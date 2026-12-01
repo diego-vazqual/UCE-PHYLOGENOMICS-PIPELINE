@@ -21,7 +21,7 @@
 
 ## 1. REQUIREMENTS
 
-* ASTRAL-III ([https://sites.google.com/view/cd-hit](https://github.com/smirarab/ASTRAL))
+* ASTRAL-III (https://github.com/smirarab/ASTRAL)
 * CD-HIT-DUP (https://sites.google.com/view/cd-hit)
 * ExaBayes v1.5 (https://cme.h-its.org/exelixis/web/software/exabayes/)
 * Fastp (https://github.com/OpenGene/fastp)
@@ -64,7 +64,7 @@ bash fastp.sh data/fastq data/clean_reads_fastq
 
 ### 2.3 CD-HIT-DUP
 
-Duplicate read pairs are removed with CD-HIT-DUP before assembling the contigs with SPAdes. The script cd-hit-dup.sh takes as input the output folder of fastp.sh and writes the deduplicated reads, compressed (`<sample>-READ1.fastq`, `<sample>-READ2.fastq`), to one subfolder per sample in the output directory. Two read pairs are considered duplicates when their first 30 bases are identical (-u 30).
+Duplicate read pairs are removed with CD-HIT-DUP before assembling the contigs with SPAdes. The script cd-hit-dup.sh takes as input the output folder of fastp.sh and writes the deduplicated reads, compressed (`<sample>-READ1.fastq`, `<sample>-READ2.fastq`), to one subfolder per sample in the output directory. For each read pair, CD-HIT-DUP joins the first 30 bases of both reads (`-u 30`), and pairs that are identical or nearly identical in this region are considered duplicates, regardless of the total length of the reads (`-m false)`.
 
 ```
 bash cd-hit-dup.sh data/clean_reads_fastq data/clean_reads_cdhitdup
@@ -150,6 +150,8 @@ Create a folder to store the log files of the Phyluce commands:
 mkdir -p log
 ```
 
+Then, search for the UCE loci in the contigs of each sample:
+
 ```
 phyluce_assembly_match_contigs_to_probes \
     --contigs data/spades_assemblies \
@@ -220,7 +222,7 @@ phyluce_assembly_get_fastas_from_match_counts \
     --log-path log
 ```
 
-The option `--incomplete-matrix` keeps loci that are missing in some taxa. Loci are filtered by occupancy later, when building the final data matrices (section 5.7).
+The option `--incomplete-matrix` keeps loci that are missing in some taxa. Loci are filtered by occupancy later, when building the final data matrices (section 5.5).
 
 #### 4.2.1 Statistics per taxon
 
@@ -277,8 +279,7 @@ Run the script `phyluce_assembly_parse_duplicates_file.py` within the Phyluce en
 python3 phyluce_assembly_parse_duplicates_file.py \
     --contigs data/spades_assemblies \
     --duplicates-file duplicates/duplicates.txt \
-    --output duplicates/duplicates.fasta \
-    --log-path log
+    --output duplicates/duplicates.fasta
 ```
 
 For each duplicated locus and taxon, the script labels the contigs as `_DUPE1`, `_DUPE2`, etc., following their order in the assembly file. Because SPAdes writes the contigs sorted by decreasing length, `DUPE1` is always the longest contig of each duplicated locus. We keep only this contig, as it is the most complete copy of the locus.
@@ -298,7 +299,7 @@ grep -c '^>' duplicates/duplicates_DUPE1.fasta
 ⚠️ Important:
 
 - `duplicates.txt` includes all the samples searched in section 4.1. If `taxon-set.conf` does not include all of them, remove the sequences of the excluded taxa from `duplicates_DUPE1.fasta` before the next step.
-- A recovered locus may still be a paralog. Paralogous sequences can produce abnormally long terminal branches in the gene trees (Mai & Mirarab, 2018), so some of them are removed by the long-branch filter (section 5.5). However, this filter does not detect all paralogs (e.g. those from recent duplications).
+- A recovered locus may still be a paralog. Paralogous sequences can produce abnormally long terminal branches in the gene trees (Mai & Mirarab, 2018), so some of them are removed by the long-branch filter (section 5.4). However, this filter does not detect all paralogs (e.g. those from recent duplications).
 
 Finally, add the recovered loci to the rest of the UCE loci:
 
@@ -395,7 +396,7 @@ Three commonly used configurations, from most to least stringent, are shown belo
 
 ### 5.3 Alignment cleaning
 
-#### 5.3.1 Remove locus
+#### 5.3.1 Remove locus names
 
 After alignment and trimming, the name of each sequence includes both the locus and the taxon name (e.g. `'uce-1000_Acteon_sp'`). As each alignment corresponds to a single locus, the locus name is removed so that each sequence is identified only by its taxon name (e.g. `Acteon_sp`). This is required to concatenate the loci and to compare taxa across alignments in the following steps:
 
@@ -413,7 +414,7 @@ phyluce_align_remove_locus_name_from_files \
 
 After Gblocks, some alignments may contain sequences made only of gaps or missing data (`-`, `?`, `N`). This happens when a taxon only had sequence in the columns removed by Gblocks. These empty sequences cause two problems:
 
-- RAxML refuses to build a gene tree from an alignment that contains them (`ERROR: Sequence ... consists entirely of undetermined values`). As a result, those loci have no gene tree for the long-branch filter (section 5.5) or for the coalescent analyses (ASTRAL), and pass the long-branch filter without being checked.
+- RAxML refuses to build a gene tree from an alignment that contains them (`ERROR: Sequence ... consists entirely of undetermined values`). As a result, those loci have no gene tree for the long-branch filter (section 5.4) or for the coalescent analyses (ASTRAL), and pass the long-branch filter without being checked.
 - Phyluce counts them as present taxa when building the occupancy matrices (see Final data matrices), so the occupancy of those loci is overestimated.
 
 To remove them, we use the script `remove_empty_sequences.py`, which takes as input the folder with the cleaned alignments in NEXUS format and writes the alignments without empty sequences, with the same file names, to a new folder:
@@ -630,6 +631,8 @@ The commands in this and the following sections use the 60 % occupancy matrix as
 
 The concatenated alignments (section 5.5.3) are analysed with maximum likelihood (IQ-TREE 2) and Bayesian inference (ExaBayes).
 
+The commands of this section are run from within the folder of the concatenated alignment (e.g. `removeLB-mafft-nexus-trimmed-gblocks-clean-noempty-60p-IQTree/`), which contains the `.phylip` and `.charsets` files.
+
 #### 6.1.1 Maximum likelihood with the GHOST model
 
 To infer the maximum likelihood tree, we use IQ-TREE 2 (Minh et al., 2020) with the GHOST model (Crotty et al., 2020). Deep phylogenies are prone to heterotachy, i.e. changes in the evolutionary rate of a site across lineages, and GHOST accounts for it by combining several classes of sites, each with its own set of branch lengths, under a common topology. Here we use the GTR substitution model with 4 GHOST classes (`GTR+FO*H4`), and estimate node support with 1,500 ultrafast bootstrap replicates (Hoang et al., 2018):
@@ -653,7 +656,7 @@ iqtree2 \
 - `-B 1500`: number of ultrafast bootstrap replicates.
 - `--bnni`: optimises each bootstrap tree with a nearest neighbour interchange search, which reduces the overestimation of the ultrafast bootstrap support.
 - `--safe`: uses a numerically safer likelihood calculation, recommended for large datasets.
-- `--wbtl`: writes all the bootstrap trees (with branch lengths) to a .ufboot file, e.g. to identify rogue taxa.
+- `--wbtl`: writes all the bootstrap trees (with branch lengths) to a `.ufboot` file, e.g. to identify rogue taxa.
 
 📌 The model (`-m`), the number of bootstrap replicates (`-B`) and the number of threads (`-T`) can be adjusted to the data and the available resources.
 
@@ -785,6 +788,8 @@ iqtree2 \
 - `-m MFP+MERGE`: selects the best model for each partition and merges partitions with similar models.
 - `--rcluster 10`: to save time, only the top 10 % of the possible merges are evaluated at each step (relaxed clustering algorithm).
 - `--mrate G,R,E`: rate heterogeneity models considered for each partition (gamma, FreeRate and equal rates).
+
+The other options are the same as in section 6.1.1.
 
 #### 6.1.3 Bayesian inference
 
@@ -992,6 +997,14 @@ grep -i 'normalized quartet score' astral_60p.log
 
 Weighted ASTRAL (wASTRAL; Zhang & Mirarab, 2022), from the ASTER package, weights each quartet of the gene trees by the support and length of its branches (hybrid weighting, the default), so that uncertain parts of the gene trees contribute less to the species tree. Branch support is assessed with local posterior probabilities:
 
+wASTRAL is installed in a separate environment (`aster` in this example). Activate it before running the analysis:
+
+```
+conda activate aster
+```
+
+Then run wASTRAL:
+
 ```
 wastral -S -t 24 \
     -i bipartitions_60p.tre \
@@ -1010,17 +1023,17 @@ wastral -S -t 24 \
 
 • Bankevich, A., Nurk, S., Antipov, D., Gurevich, A. A., Dvorkin, M., Kulikov, A. S., Lesin, V. M., Nikolenko, S. I., Pham, S., Prjibelski, A. D., Pyshkin, A. V., Sirotkin, A. V., Vyahhi, N., Tesler, G., Alekseyev, M. A., & Pevzner, P. A. (2012). SPAdes: A new genome assembly algorithm and its applications to single-cell sequencing. Journal of Computational Biology, 19(5), 455–477. https://doi.org/10.1089/cmb.2012.0021
 
-• Castresana, J. (2000). Selection of conserved blocks from multiple alignments for their use in phylogenetic analysis. Molecular Biology and Evolution, 17(4), 540–552. https://academic.oup.com/mbe/article/17/4/540/1127654
+• Castresana, J. (2000). Selection of conserved blocks from multiple alignments for their use in phylogenetic analysis. Molecular Biology and Evolution, 17(4), 540–552. [https://academic.oup.com/mbe/article/17/4/540/1127654](https://academic.oup.com/mbe/article/17/4/540/1127654)
 
-• Chen, S., Zhou, Y., Chen, Y., & Gu, J. (2018). fastp: an ultra-fast all-in-one FASTQ preprocessor. Bioinformatics, 34(17), i884-i890. https://doi.org/10.1093/bioinformatics/bty560
+• Chen, S., Zhou, Y., Chen, Y., & Gu, J. (2018). fastp: an ultra-fast all-in-one FASTQ preprocessor. Bioinformatics, 34(17), i884–i890. https://doi.org/10.1093/bioinformatics/bty560
 
-• Crotty, S. M., Minh, B. Q., Bean, N. G., Holland, B. R., Tuke, J., Jermiin, L. S., & Haeseler, A. V. (2020). GHOST: recovering historical signal from heterotachously evolved sequence alignments. Systematic Biology, 69(2), 249–264. https://doi.org/10.1093/sysbio/syz051
+• Crotty, S. M., Minh, B. Q., Bean, N. G., Holland, B. R., Tuke, J., Jermiin, L. S., & von Haeseler, A. (2020). GHOST: recovering historical signal from heterotachously evolved sequence alignments. Systematic Biology, 69(2), 249–264. https://doi.org/10.1093/sysbio/syz051
 
 • Cunha, T. J., & Giribet, G. (2019). A congruent topology for deep gastropod relationships. Proceedings of the Royal Society B: Biological Sciences, 286(1898), 20182776. https://doi.org/10.1098/rspb.2018.2776
 
 • Faircloth, B. C. (2016). PHYLUCE is a software package for the analysis of conserved genomic loci. Bioinformatics, 32(5), 786–788. https://doi.org/10.1093/bioinformatics/btv646
 
-• Fedosov, A. E., Zaharias, P., Lemarcis, T., Modica, M. V., Holford, M., Oliverio, M., Kantor, Y. I. & Puillandre, N. (2024). Phylogenomics of Neogastropoda: the backbone hidden in the bush. Systematic Biology, 73(3), 521–531. https://doi.org/10.1093/sysbio/syae010
+• Fedosov, A. E., Zaharias, P., Lemarcis, T., Modica, M. V., Holford, M., Oliverio, M., Kantor, Y. I., & Puillandre, N. (2024). Phylogenomics of Neogastropoda: the backbone hidden in the bush. Systematic Biology, 73(3), 521–531. https://doi.org/10.1093/sysbio/syae010
 
 • Fu, L., Niu, B., Zhu, Z., Wu, S., & Li, W. (2012). CD-HIT: Accelerated for clustering the next-generation sequencing data. Bioinformatics, 28(23), 3150–3152. https://doi.org/10.1093/bioinformatics/bts565
 
@@ -1042,7 +1055,7 @@ wastral -S -t 24 \
 
 • Stamatakis, A. (2006). RAxML-VI-HPC: maximum likelihood-based phylogenetic analyses with thousands of taxa and mixed models. Bioinformatics, 22(21), 2688–2690. https://doi.org/10.1093/bioinformatics/btl446
 
-• Stamatakis, A. (2014). RAxML version 8: a tool for phylogenetic analysis and post-analysis of large phylogenies. Bioinformatics, 30(9), 1312-1313. https://doi.org/10.1093/bioinformatics/btu033
+• Stamatakis, A. (2014). RAxML version 8: a tool for phylogenetic analysis and post-analysis of large phylogenies. Bioinformatics, 30(9), 1312–1313. https://doi.org/10.1093/bioinformatics/btu033
 
 • Zhang, C., & Mirarab, S. (2022). Weighting by gene tree uncertainty improves accuracy of quartet-based species trees. Molecular Biology and Evolution, 39(12), msac215. https://doi.org/10.1093/molbev/msac215
 
